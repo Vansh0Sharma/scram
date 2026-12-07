@@ -1,0 +1,20 @@
+# Standard global API text-token schedules, USD per million tokens.
+["gpt-4.1-mini-2025-04-14"]
+dialect = "openai"
+date = "2026-12-07"
+source = "https://developers.openai.com/api/docs/models/gpt-4.1-mini"
+["gpt-4.1-mini-2025-04-14".rates]
+input_usd_per_million = "0.40"
+output_usd_per_million = "1.60"
+cache_read_usd_per_million = "0.10"
+
+["claude-haiku-4-5-20251001"]
+dialect = "anthropic"
+date = "2026-12-07"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+["claude-haiku-4-5-20251001".rates]
+input_usd_per_million = "1"
+output_usd_per_million = "5"
+cache_read_usd_per_million = "0.10"
+cache_write_5m_usd_per_million = "1.25"
+cache_write_1h_usd_per_million = "2"

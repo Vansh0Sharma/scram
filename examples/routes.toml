@@ -1,0 +1,44 @@
+# Append /v1 unless the last base path segment is already v1, then append
+# /chat/completions or /messages. Existing prefixes are preserved.
+[defaults]
+openai = "chat"
+anthropic = "messages"
+
+[targets.chat]
+dialect = "openai"
+base_url = "http://127.0.0.1:9001"
+[targets.chat.models.fixture]
+input = 10
+output = 20
+
+[targets.messages]
+dialect = "anthropic"
+base_url = "http://127.0.0.1:9002/provider/v1/"
+[targets.messages.models.fixture]
+input = 10
+output = 20
+
+# Synthetic test rates. This legacy integer form applies one flat input rate
+# (including cache reads/writes). Decimal schedules, catalog lookup, and
+# simulated pricing for local models are documented in PRICING.md.
+#
+# serve binds 127.0.0.1, with 1 MiB request and 4 MiB non-streaming response limits and
+# a 30-second upstream timeout. X-Scram-Usage identifies the accounting source.
+# With prompt options disabled, missing text counts use ceil(JSON bytes / 4), at least
+# one token per missing side. This includes envelope overhead. Missing counts
+# for media on that side and ambiguous transport failures require resolution.
+
+# In measured mode, stream=true forwards SSE over the same routes. Inspect the
+# final usage and monotonic timing with "scram inspect --db DB --session S --call N".
+# Chat completes at [DONE]. Messages completes at message_stop after its open
+# blocks close. Finish reasons and socket EOF alone do not establish completion.
+# Missing stream output usage uses ceil(content and tool UTF-8 bytes / 4);
+# empty output estimates zero. Anthropic message_start output is provisional.
+# TTFT measures request entry to the first observed nonempty content/tool delta.
+# Throughput divides settled output tokens by total seconds from request entry
+# to observing completion, including admission and upstream wait. Interrupted
+# streams retain observations through the failure and have no throughput.
+# Limits: 64 KiB per event; 256 KiB of tool name/argument material per turn;
+# 128 tools and 128 active content blocks. Queue: eight 16 KiB frames, with
+# 250 ms to enqueue before detaching the reader. The CLI uses a 10 s upstream
+# idle timeout within its 30 s total upstream deadline.
