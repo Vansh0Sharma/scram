@@ -2,20 +2,22 @@
 
 Scram shows which agent calls completed, which turn tripped a breaker, and why the next request was blocked. It runs locally and supports streaming OpenAI Chat Completions and Anthropic Messages.
 
-## 1. Download Scram
+## 1. Install from source
 
-On an Apple Silicon Mac, get `scram-0.1.1-macos-arm64.tar.gz` and its matching `.sha256` from the [GitHub releases](https://github.com/Vansh0Sharma/scram/releases) when v0.1.1 is published. While the binary is in preparation, you can [install from source](#install-from-source). In the directory containing both downloads, verify the archive and install the executable:
+Install a Rust toolchain with Cargo and a system linker. Download `scram-0.1.1.crate` and `scram-0.1.1.crate.sha256` from the [Scram v0.1.1 GitHub Release](https://github.com/Vansh0Sharma/scram/releases/tag/v0.1.1). In the directory containing both files, verify the checksum and extract the source:
 
 ```sh
-shasum -a 256 -c scram-0.1.1-macos-arm64.tar.gz.sha256 &&
-  tar -xzf scram-0.1.1-macos-arm64.tar.gz
-mkdir -p "$HOME/.local/bin"
-cp -p scram-0.1.1-macos-arm64/scram "$HOME/.local/bin/scram"
+shasum -a 256 -c scram-0.1.1.crate.sha256 && tar -xzf scram-0.1.1.crate
+cd scram-0.1.1
+```
+
+From the extracted directory or a source checkout, install Scram:
+
+```sh
+cargo install --path . --root "$HOME/.local" --locked
 export PATH="$HOME/.local/bin:$PATH"
 scram --version
 ```
-
-The binary needs no Rust toolchain. It has an ad-hoc signature and has not been notarized. On macOS 26.7.3, Chrome marked an archive downloaded over loopback as quarantined. After the steps above, macOS killed the executable at `--version` and Gatekeeper rejected it. If you encounter this, use the [source install](#install-from-source).
 
 ## 2. Watch the credential-free demo
 
@@ -92,16 +94,6 @@ print(reply.choices[0].message.content)
 PYTHON
 scram inspect --db local.db --session local-demo --call 1
 kill "$scram_pid"
-```
-
-## Install from source
-
-In the checkout or the directory extracted from the source package, use Rust, Cargo and a system linker:
-
-```sh
-cargo install --path . --root "$HOME/.local" --locked
-export PATH="$HOME/.local/bin:$PATH"
-scram --mock --tui
 ```
 
 ## Proxy and policy details
