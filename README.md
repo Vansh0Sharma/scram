@@ -1,22 +1,33 @@
 # Scram
 
-Scram is a local circuit breaker for multi-agent LLM workflows. Its loopback proxy supports OpenAI Chat Completions (`/v1/chat/completions`) and Anthropic Messages (`/v1/messages`), including streaming. Sessions share a budget and an exact tool-loop breaker across providers.
+Scram shows which agent calls completed, which turn tripped a breaker, and why the next request was blocked. It runs locally and supports streaming OpenAI Chat Completions and Anthropic Messages.
 
-## Install and run the mock
+## 1. Download Scram
 
-Start in the checkout or in the directory extracted from the Scram source package. Use Rust, Cargo, and a system linker to build into a temporary installation prefix. Run the demo in a terminal. It needs no credentials or model download.
+On an Apple Silicon Mac, get `scram-0.1.1-macos-arm64.tar.gz` and its matching `.sha256` from the [GitHub releases](https://github.com/Vansh0Sharma/scram/releases) when v0.1.1 is published. While the binary is in preparation, you can [install from source](#install-from-source). In the directory containing both downloads, verify the archive and install the executable:
 
 ```sh
-src="$PWD"
-prefix=$(mktemp -d)
-cargo install --path "$src" --root "$prefix" --locked
-export PATH="$prefix/bin:$PATH"
+shasum -a 256 -c scram-0.1.1-macos-arm64.tar.gz.sha256 &&
+  tar -xzf scram-0.1.1-macos-arm64.tar.gz
+mkdir -p "$HOME/.local/bin"
+cp -p scram-0.1.1-macos-arm64/scram "$HOME/.local/bin/scram"
+export PATH="$HOME/.local/bin:$PATH"
+scram --version
+```
+
+The binary needs no Rust toolchain. It has an ad-hoc signature and has not been notarized. On macOS 26.7.3, Chrome marked an archive downloaded over loopback as quarantined. After the steps above, macOS killed the executable at `--version` and Gatekeeper rejected it. If you encounter this, use the [source install](#install-from-source).
+
+## 2. Watch the credential-free demo
+
+```sh
 scram --mock --tui
 ```
 
-Watch the researcher repeat its search, then press `q` to quit.
+![Recording of the Scram terminal dashboard during the mock run](docs/mock-tui.gif)
 
-For a script, start in a fresh directory and persist the session. The report shows turn 4 settling, the planner’s next request being blocked, and $0.105000 in simulated settled spend.
+Turn 4 settled and tripped the repeated-tool breaker, and the planner’s next request was blocked before dispatch. Press `q` to quit.
+
+To save a run and read its report, use the same session ID in both commands:
 
 ```sh
 work=$(mktemp -d)
@@ -26,26 +37,76 @@ scram report --db demo.db --session demo > report.md
 cat report.md
 ```
 
-## Run the proxy
+## 3. Connect a local Ollama model
 
-Copy the packaged example and set its two `base_url` values to your upstream endpoints. As supplied, the file targets loopback servers on ports 9001 and 9002 with synthetic rates for model `fixture`.
+Start in a writable directory with Scram on PATH. This example uses a running Ollama on port 11434, an already-installed `qwen3:4b`, Python 3, and the OpenAI SDK. Check that the model appears in the list before continuing:
 
 ```sh
-cp "$src/examples/routes.toml" routes.toml
-scram serve --routes routes.toml --db proxy.db --headless
+ollama list
 ```
 
-Point the OpenAI SDK’s base URL at `http://127.0.0.1:8080/v1` and the Anthropic SDK’s at `http://127.0.0.1:8080`. Set `X-Agent-Session` and `X-Agent-Node` on each client. The installed proxy reads the routes file and embeds the offline pricing catalog. [Pricing and overrides](PRICING.md)
+Create the routes file and start the proxy. Scram forwards the real Ollama model name. The pricing profile applies **simulated USD** to that local usage. The second target satisfies the required Anthropic default and is unused in this example.
 
-For an end-to-end check using fake upstreams and dummy credentials, install the pinned test clients and run the packaged harness from any directory. The script reads the example routes relative to its own source location and generates a fresh config and database.
+```sh
+cat > routes.toml <<'TOML'
+[defaults]
+openai = "ollama"
+anthropic = "unused"
+
+[targets.ollama]
+dialect = "openai"
+base_url = "http://127.0.0.1:11434"
+
+[targets.ollama.models."qwen3:4b"]
+pricing_profile = "gpt-4.1-mini-2025-04-14"
+
+[targets.unused]
+dialect = "anthropic"
+base_url = "http://127.0.0.1:1"
+TOML
+scram serve --routes routes.toml --db local.db --headless &
+scram_pid=$!
+```
+
+Once Scram prints its listening address, send a single researcher request through port 8080. The API key here is a dummy value. Only the SDK installation requires a package download.
 
 ```sh
 python3 -m venv sdk-env
-sdk-env/bin/python -m pip install openai==2.8.1 anthropic==0.75.0 httpx==0.28.1
-sdk-env/bin/python "$src/scripts/check-sdks.py" --binary "$prefix/bin/scram" --work-dir sdk-demo
+sdk-env/bin/python -m pip install openai==2.8.1
+sdk-env/bin/python - <<'PYTHON'
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8080/v1",
+    api_key="local-dummy",
+    max_retries=0,
+    default_headers={"X-Agent-Session": "local-demo", "X-Agent-Node": "researcher"},
+)
+reply = client.chat.completions.create(
+    model="qwen3:4b",
+    messages=[{"role": "user", "content": "Name one planet. /no_think"}],
+    temperature=0,
+    max_tokens=512,
+)
+print(reply.choices[0].message.content)
+PYTHON
+scram inspect --db local.db --session local-demo --call 1
+kill "$scram_pid"
 ```
 
-The harness uses Python. The installed Rust executable runs independently. [SDK wiring and retry behavior](SDK-QUICKSTART.md)
+## Install from source
+
+In the checkout or the directory extracted from the source package, use Rust, Cargo and a system linker:
+
+```sh
+cargo install --path . --root "$HOME/.local" --locked
+export PATH="$HOME/.local/bin:$PATH"
+scram --mock --tui
+```
+
+## Proxy and policy details
+
+For a two-provider configuration see [example routes](examples/routes.toml). Set the OpenAI SDK base URL to `http://127.0.0.1:8080/v1` and the Anthropic SDK base URL to `http://127.0.0.1:8080`. Both clients use `X-Agent-Session` and `X-Agent-Node`. [SDK loopback check](SDK-QUICKSTART.md) · [Offline pricing](PRICING.md)
 
 In measured-stop mode, Scram checks settled usage before dispatch. An admitted HTTP call can cross its allowance, even on the first call, and settles in full. Once a lifetime session limit is reached, later requests across that session are blocked. A lifetime node limit blocks later requests from that node while eligible siblings can continue. Strict reservations currently work in the mock. Strict HTTP requests are rejected before dispatch because the proxy cannot guarantee a maximum billable cost. [Budget policies](BUDGETS.md)
 
@@ -53,4 +114,4 @@ Semantic warnings are optional. To enable them, explicitly prepare the model ass
 
 ## Tested platforms
 
-The source-package rehearsal exercised the installed executable on macOS Apple Silicon and in Debian 12.15 x86_64 under QEMU.
+The v0.1.1 binary was exercised on macOS 26.7.3 on Apple Silicon. The earlier v0.1.0 source-package rehearsal also exercised Debian 12.15 x86_64 under QEMU.
