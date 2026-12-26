@@ -45,7 +45,9 @@ async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
     let f = &s.fixtures[slot];
     let number = s.calls.fetch_add(1, SeqCst) + 1;
     let start = Instant::now();
-    while s.calls.load(SeqCst) < f.barrier {
+    while s.calls.load(SeqCst) < f.barrier
+        || (f.barrier > 0 && number > 1 && s.released.load(SeqCst) == 0)
+    {
         if start.elapsed() > Duration::from_secs(15) {
             return Response::builder().status(503).body(Body::empty()).unwrap();
         }
@@ -58,7 +60,9 @@ async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
     if !f.stream {
         return response
             .header("content-type", "application/json")
-            .body(Body::from(f.events[0].clone()))
+            .body(Body::from(
+                f.events[0].replace("ID0000000000000000", &id[4..22]),
+            ))
             .unwrap();
     }
     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
@@ -128,12 +132,14 @@ async fn serve(fixtures: Vec<Fixture>) {
     axum::serve(listener, app).await.unwrap();
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 struct Job {
     port: u16,
     n: usize,
     concurrency: usize,
     rate: u64,
+    #[serde(default)]
+    warm: usize,
     offset: usize,
     pattern: String,
     seed: usize,
@@ -163,7 +169,7 @@ impl Load {
             "medium" => k / 100,
             _ => 0,
         };
-        let session = if j.pattern == "refusals" && k % 20 == 0 {
+        let session = if j.pattern == "refusals" && k.is_multiple_of(20) {
             "blocked".to_string()
         } else {
             format!("s{group}")
@@ -173,9 +179,8 @@ impl Load {
             "many" => format!("n{group}"),
             _ => "n0".to_string(),
         };
-        let body = f
-            .request
-            .replacen("ID0000000000000000", &format!("ID{:016x}", k ^ j.seed), 1);
+        let tag = format!("ID{:016x}", k ^ j.seed);
+        let body = f.request.replacen("ID0000000000000000", &tag, 1);
         let req = self
             .client
             .post(format!("http://127.0.0.1:{}{}", j.port, f.path))
@@ -224,10 +229,13 @@ impl Load {
             }
         }
         let done = Instant::now();
-        let ok = got
-            .iter()
-            .copied()
-            .eq(f.events.iter().flat_map(|v| v.bytes()));
+        let ok = if !f.stream {
+            got == f.events[0].replace("ID0000000000000000", &tag).as_bytes()
+        } else {
+            got.iter()
+                .copied()
+                .eq(f.events.iter().flat_map(|v| v.bytes()))
+        };
         Ok(
             json!({"i":k,"session":session,"node":node,"stream":f.stream,"status":status,"call":call,
       "start_us":us(start-self.start),"queue_us":us(start-due),"latency_us":us(done-due),"service_us":us(done-start),
@@ -252,6 +260,32 @@ async fn main() {
         .timeout(Duration::from_secs(40))
         .build()
         .unwrap();
+    let warm = job.warm;
+    let mut job = job;
+    let mut warmup = vec![];
+    if warm > 0 {
+        let mut initial = job.clone();
+        initial.n = warm;
+        initial.rate = 0;
+        let (tape, observations, _) = run(initial, fixtures, client.clone()).await;
+        warmup = observations;
+        job.offset += warm;
+        return output(job, tape, client, warmup).await;
+    }
+    output(job, fixtures, client, warmup).await;
+}
+async fn output(job: Job, fixtures: Vec<Fixture>, client: reqwest::Client, warmup: Vec<Value>) {
+    let (_, all, elapsed) = run(job, fixtures, client).await;
+    println!(
+        "{}",
+        json!({"elapsed_us":elapsed,"rows":all,"warmup":warmup})
+    );
+}
+async fn run(
+    job: Job,
+    fixtures: Vec<Fixture>,
+    client: reqwest::Client,
+) -> (Vec<Fixture>, Vec<Value>, u64) {
     let load = Arc::new(Load {
         job,
         fixtures,
@@ -281,5 +315,5 @@ async fn main() {
         all.extend(t.await.unwrap());
     }
     let elapsed = us(load.start.elapsed());
-    println!("{}", json!({"elapsed_us":elapsed,"rows":all}));
+    (Arc::into_inner(load).unwrap().fixtures, all, elapsed)
 }

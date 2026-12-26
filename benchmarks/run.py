@@ -1,4 +1,5 @@
 """Orchestrate controlled fixture traffic. No external URLs are accepted."""
+
 import argparse
 import os
 import platform
@@ -8,83 +9,185 @@ import subprocess
 import time
 from pathlib import Path
 
-from fixtures import mixed, fixture
-from lab import Lab, ROOT, TOOL, binary, clock, request, sha, write, append
+from correctness import budgets, edge_cases, pretrip
+from evaluate import detection
+from fixtures import fixture, mixed
+from lab import ROOT, TOOL, Lab, append, binary, clock, sha, write
+from report import summarize
+from workloads import concurrency, latency, resources, storage, streaming
 
 
-def pretrip(lab):
-    rows=[]
-    f=lab.fixtures[4]
-    for _ in range(3):
-        response=request(lab.port,f["path"],f["request"],"blocked")
-        assert response.status==200 and response.read()==f["events"][0].encode()
-        rows.append(dict(status=200,session="blocked",node="n0",call=int(response.headers["x-scram-call-id"])))
-    return rows
-
-
-def soak(a,seconds):
-    with Lab(a,"mixed-"+str(seconds),mixed()+[fixture(slot=4,tools=1,mode="json")]) as lab:
-        rows=pretrip(lab)
-        start=clock()
-        while clock()-start<seconds:
-            n=min(100,max(1,int((seconds-clock()+0.1)*a.rate)))
-            batch=lab.batch("steady",n,a.concurrency,rate=a.rate,pattern="refusals")
+def soak(a, seconds):
+    with Lab(
+        a, "mixed-" + str(seconds), mixed() + [fixture(slot=4, tools=1, mode="json")]
+    ) as lab:
+        rows = pretrip(lab)
+        start = clock()
+        while clock() - start < seconds:
+            n = min(100, max(1, int((seconds - clock() + 0.1) * a.rate)))
+            due = start + (len(rows) - 3) / a.rate
+            if due > clock():
+                time.sleep(due - clock())
+            batch = lab.batch(
+                "steady", n, a.concurrency, rate=a.rate, pattern="refusals"
+            )
             rows.extend(batch)
             lab.validate(rows)
-            append(a.out/"stability.jsonl",dict(at=clock()-start,completed=sum(r["status"]==200 for r in batch),
-                   refused=sum(r["status"]==429 for r in batch),dispatches=lab.count()))
-        lab.phase="cooldown"
-        time.sleep(min(seconds,5))
+            append(
+                a.out / "stability.jsonl",
+                dict(
+                    at=clock() - start,
+                    completed=sum(r["status"] == 200 for r in batch),
+                    refused=sum(r["status"] == 429 for r in batch),
+                    dispatches=lab.count(),
+                ),
+            )
+        lab.phase = "cooldown"
+        time.sleep(min(seconds, 5))
         lab.sample()
         lab.validate(rows)
-        write(a.out/"accounting.json",dict(duration_s=seconds,seed_calls=3,settled=sum(r["status"]==200 for r in rows),
-              refusals=sum(r["status"]==429 for r in rows),upstream=lab.count()))
-        assert lab.count()==sum(r["status"]==200 for r in rows)
+        write(
+            a.out / "stability.json",
+            dict(
+                duration_s=seconds,
+                seed_calls=3,
+                settled=sum(r["status"] == 200 for r in rows),
+                refusals=sum(r["status"] == 429 for r in rows),
+                upstream=lab.count(),
+            ),
+        )
+        assert lab.count() == sum(r["status"] == 200 for r in rows)
 
 
 def environment(a):
-    info={}
-    for key in ("cpuinfo","meminfo","sys/kernel/osrelease","self/cgroup"):
-        path=Path("/proc")/key
+    info = {}
+    for key in ("cpuinfo", "meminfo", "sys/kernel/osrelease", "self/cgroup"):
+        path = Path("/proc") / key
         if path.exists():
-            info[key]=path.read_text()[:1024]
-    for key in ("cpu.max","memory.max","pids.max"):
-        path=Path("/sys/fs/cgroup")/key
+            info[key] = path.read_text()[:1024]
+    for key in ("cpu.max", "memory.max", "pids.max"):
+        path = Path("/sys/fs/cgroup") / key
         if path.exists():
-            info[key]=path.read_text().strip()
-    return dict(schema=1,started_utc=time.strftime("%FT%TZ",time.gmtime()),cpu_count=os.cpu_count(),
-                os=platform.platform(),libc=platform.libc_ver(),system=info,
-                filesystem=subprocess.check_output(["df","-T" if platform.system()=="Linux" else "-h",a.out],text=True),
-                file_limit=resource.getrlimit(resource.RLIMIT_NOFILE),
-                version=subprocess.check_output([a.exe,"--version"],text=True).strip(),
-                sha256=sha(a.exe),tool_sha256=sha(TOOL),
-                tooling_commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
-                options={k:str(v) for k,v in vars(a).items()})
+            info[key] = path.read_text().strip()
+    if hasattr(platform, "freedesktop_os_release"):
+        try:
+            info["distribution"] = platform.freedesktop_os_release()["PRETTY_NAME"]
+        except OSError:
+            pass
+    return dict(
+        schema=1,
+        release_commit=None if a.binary else "162640c9e14e344b6a9ba2d3f30904654df8ff4f",
+        started_utc=time.strftime("%FT%TZ", time.gmtime()),
+        cpu_count=os.cpu_count(),
+        os=platform.platform(),
+        libc=platform.libc_ver(),
+        system=info,
+        filesystem=subprocess.check_output(
+            ["df", "-T" if platform.system() == "Linux" else "-h", a.out], text=True
+        ),
+        file_limit=resource.getrlimit(resource.RLIMIT_NOFILE),
+        version=subprocess.check_output([a.exe, "--version"], text=True).strip(),
+        sha256=sha(a.exe),
+        tool_sha256=sha(TOOL),
+        tooling_commit=subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip(),
+        options={k: str(v) for k, v in vars(a).items()},
+    )
 
 
 def main():
     if not __debug__:
         raise RuntimeError("Assertions required")
-    parser=argparse.ArgumentParser()
-    parser.add_argument("profile",choices=["quick","soak"])
-    parser.add_argument("--duration",choices=["5m","30m","2h","24h"],default="5m")
-    parser.add_argument("--out",type=Path,default=ROOT/"target"/time.strftime("benchmark-%Y%m%d-%H%M%S"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "profile",
+        choices=[
+            "quick",
+            "soak",
+            "latency",
+            "streaming",
+            "concurrency",
+            "resources",
+            "budgets",
+            "storage",
+            "detection",
+            "full",
+        ],
+    )
+    parser.add_argument("--duration", choices=["5m", "30m", "2h", "24h"], default="5m")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "target" / time.strftime("benchmark-%Y%m%d-%H%M%S"),
+    )
     parser.add_argument("--binary")
-    parser.add_argument("--seed",type=int,default=1234)
-    parser.add_argument("--rate",type=int,default=5)
-    parser.add_argument("--concurrency",type=int,default=10)
-    parser.add_argument("--interval",type=float,default=.2)
-    parser.add_argument("--disk-mb",type=int,default=2048)
-    a=parser.parse_args()
-    assert 0<a.concurrency<=500 and 0<a.rate<=1000 and a.interval>=.05
-    a.out=a.out.resolve()
+    parser.add_argument("--seed", type=int, default=1234)
+    parser.add_argument("--rate", type=int, default=5)
+    parser.add_argument("--concurrency", type=int, default=10)
+    parser.add_argument("--interval", type=float, default=0.2)
+    parser.add_argument("--disk-mb", type=int, default=2048)
+    parser.add_argument("--max-concurrency", type=int, default=500)
+    parser.add_argument(
+        "--scenario",
+        default="",
+        help="substring selector for paired traffic or storage",
+    )
+    parser.add_argument("--samples", type=int, default=1000)
+    parser.add_argument("--repetitions", type=int, default=2)
+    parser.add_argument(
+        "--storage-max",
+        type=int,
+        choices=[100, 1000, 10000, 100000, 1000000],
+        default=10000,
+    )
+    parser.add_argument("--model", help="already prepared MiniLM directory")
+    a = parser.parse_args()
+    assert (
+        1 <= a.max_concurrency <= 500
+        and 0 < a.samples <= 50000
+        and 0 < a.repetitions <= 20
+    )
+    if a.model:
+        a.model = str(Path(a.model).resolve())
+    assert 0 < a.concurrency <= 500 and 0 < a.rate <= 1000 and a.interval >= 0.05
+    a.out = a.out.resolve()
     a.out.mkdir(parents=True)
-    a.exe=binary(a.binary)
-    write(a.out/"environment.json",environment(a))
-    print(a.profile,a.out,sha(a.exe),flush=True)
-    soak(a,2 if a.profile=="quick" else {"5m":300,"30m":1800,"2h":7200,"24h":86400}[a.duration])
+    a.exe = binary(a.binary)
+    write(a.out / "environment.json", environment(a))
+    print(a.profile, a.out, sha(a.exe), flush=True)
+    quick = a.profile == "quick"
+    if a.model:
+        for file, digest in [
+            (
+                "model.onnx",
+                "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+            ),
+            (
+                "tokenizer.json",
+                "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+            ),
+        ]:
+            assert sha(Path(a.model) / file) == digest
+    if not a.model:
+        append(a.out / "skips.jsonl", dict(name="semantic", reason="--model absent"))
+    if a.profile == "soak":
+        soak(a, {"5m": 300, "30m": 1800, "2h": 7200, "24h": 86400}[a.duration])
+    if a.profile in ("quick", "full", "budgets"):
+        budgets(a, quick)
+    if a.profile in ("quick", "full", "streaming"):
+        edge_cases(a, quick)
+        streaming(a, quick)
+    if a.profile in ("quick", "full", "latency"):
+        latency(a, quick)
+    for action in (concurrency, resources, storage, detection):
+        if a.profile in ("full", action.__name__):
+            action(a)
+    if quick:
+        soak(a, 2)
+    summarize(a.out)
 
 
-if __name__=="__main__":
-    signal.signal(signal.SIGTERM,lambda *_: (_ for _ in ()).throw(SystemExit(1)))
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(1)))
     main()

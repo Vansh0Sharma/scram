@@ -4,7 +4,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [quick, soak]
+        options: [quick, latency, streaming, concurrency, budgets, storage, resources, detection, soak, full]
         default: quick
   pull_request:
     paths: ['benchmarks/**', 'scripts/run-benchmarks.sh', '.github/workflows/benchmark.yml']
@@ -14,11 +14,11 @@ permissions:
   contents: read
 jobs:
   measure:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[stability]')
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[stability]') || contains(github.event.head_commit.message, '[matrix]')
     strategy:
       fail-fast: false
       matrix:
-        duration: ${{ fromJSON(github.event_name == 'push' && '["5m","30m"]' || '["5m"]') }}
+        task: ${{ fromJSON(contains(github.event.head_commit.message, '[matrix]') && '["latency","streaming","concurrency","resources","budgets","storage","detection"]' || github.event_name == 'push' && '["5m","30m"]' || '["manual"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 48
     steps:
@@ -36,15 +36,28 @@ jobs:
           echo 'a66dea1ed8568e963cf8e19cb9a825fa407401fa3b62122563c5222aadc8f1ef  scram-0.1.2-linux-x86_64.tar.gz' | sha256sum -c -
       - name: Exercise release on loopback
         env:
-          PROFILE: ${{ github.event_name == 'push' && 'soak' || inputs.profile || 'quick' }}
-          DURATION: ${{ matrix.duration }}
+          PROFILE: ${{ matrix.task != 'manual' && matrix.task || inputs.profile || 'quick' }}
         run: |
           ulimit -n 4096
-          timeout -k 20s 44m ./scripts/run-benchmarks.sh "$PROFILE" --duration "$DURATION" --out target/results
+          python3 -B -m unittest discover benchmarks
+          options=()
+          case "$PROFILE" in
+            5m|30m) options+=(--duration "$PROFILE"); PROFILE=soak ;;
+            storage) options+=(--storage-max 100000) ;;
+          esac
+          case "$PROFILE" in
+            detection|latency|resources|full)
+              if timeout 180 scripts/prepare-semantic-model.sh "$RUNNER_TEMP/model"; then
+                options+=(--model "$RUNNER_TEMP/model")
+              else
+                echo "::warning::Optional assets unavailable"
+              fi ;;
+          esac
+          timeout -k 20s 41m ./scripts/run-benchmarks.sh "$PROFILE" --samples 5000 --interval 0.1 --out target/results "${options[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: baseline-${{ matrix.duration }}
+          name: baseline-${{ matrix.task }}
           path: |
             target/results/*.json
             target/results/*.jsonl
