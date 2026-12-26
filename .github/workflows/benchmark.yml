@@ -1,0 +1,71 @@
+name: Benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [quick, latency, streaming, concurrency, budgets, storage, resources, detection, diagnostics, soak, full]
+        default: quick
+      duration:
+        type: choice
+        options: [5m, 30m]
+        default: 5m
+  pull_request:
+    paths: ['benchmarks/**', 'scripts/run-benchmarks.sh', '.github/workflows/benchmark.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 48 }}
+    env:
+      PROFILE: ${{ inputs.profile || 'quick' }}
+      DURATION: ${{ inputs.duration || '5m' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Retrieve pinned public executable
+        run: |
+          set -eu
+          dir=target/distribution/v0.1.2-native-51993107824
+          mkdir -p "$dir"
+          cd "$dir"
+          curl --retry 3 -fsSLO https://github.com/Vansh0Sharma/scram/releases/download/v0.1.2/scram-0.1.2-linux-x86_64.tar.gz
+          echo 'a66dea1ed8568e963cf8e19cb9a825fa407401fa3b62122563c5222aadc8f1ef  scram-0.1.2-linux-x86_64.tar.gz' | sha256sum -c -
+      - name: Exercise release on loopback
+        run: |
+          ulimit -n 4096
+          python3 -B -m unittest discover benchmarks
+          options=()
+          limit=41m
+          case "$PROFILE" in
+            quick) limit=9m ;;
+            storage) options+=(--storage-max 100000) ;;
+          esac
+          case "$PROFILE" in
+            detection|latency|resources|full)
+              if timeout 180 scripts/prepare-semantic-model.sh "$RUNNER_TEMP/model"; then
+                options+=(--model "$RUNNER_TEMP/model")
+              else
+                echo "::warning::Optional assets unavailable"
+              fi ;;
+          esac
+          timeout -k 20s "$limit" ./scripts/run-benchmarks.sh "$PROFILE" --duration "$DURATION" \
+            --samples 5000 --interval 0.1 --out target/results "${options[@]}"
+          test -s target/results/summary.md
+          test -s target/results/summary.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: baseline-${{ env.PROFILE }}
+          path: |
+            target/results/*.json
+            target/results/*.jsonl
+            target/results/*.csv
+            target/results/*.md
+          if-no-files-found: error
+          retention-days: 7

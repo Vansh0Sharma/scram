@@ -1,0 +1,439 @@
+{
+  "schema": 1,
+  "executable": "2de09f194ba97d83bf92e2d858a7915e5914361249d5cd93fc0c05abe512d239",
+  "cpus": {
+    "latency": "AMD EPYC 7763 64-Core Processor",
+    "streaming": "AMD EPYC 9V45 96-Core Processor",
+    "concurrency": "AMD EPYC 9V74 80-Core Processor",
+    "resources": "AMD EPYC 9V74 80-Core Processor",
+    "detection": "AMD EPYC 9V74 80-Core Processor",
+    "storage": "Intel(R) Xeon(R) 6975P-C",
+    "budgets": "AMD EPYC 7763 64-Core Processor"
+  },
+  "ramp": [
+    {
+      "c": 1,
+      "n": 1000,
+      "rps": 773.2349366102,
+      "rss_mib": 14.35546875,
+      "p50": 0.976,
+      "p95": 1.871,
+      "p99": 8.505
+    },
+    {
+      "c": 5,
+      "n": 1000,
+      "rps": 1217.3002714579604,
+      "rss_mib": 14.7421875,
+      "p50": 3.175,
+      "p95": 7.521,
+      "p99": 21.556
+    },
+    {
+      "c": 10,
+      "n": 1000,
+      "rps": 930.8430179792329,
+      "rss_mib": 15.55078125,
+      "p50": 6.8485,
+      "p95": 27.556,
+      "p99": 60.915
+    },
+    {
+      "c": 25,
+      "n": 1000,
+      "rps": 1328.8206583774834,
+      "rss_mib": 16.4921875,
+      "p50": 15.1285,
+      "p95": 36.835,
+      "p99": 45.416
+    },
+    {
+      "c": 50,
+      "n": 1000,
+      "rps": 927.743616196177,
+      "rss_mib": 18.87890625,
+      "p50": 46.5585,
+      "p95": 112.018,
+      "p99": 157.171
+    },
+    {
+      "c": 100,
+      "n": 1000,
+      "rps": 1330.3993592796685,
+      "rss_mib": 22.91796875,
+      "p50": 66.093,
+      "p95": 104.731,
+      "p99": 105.52
+    }
+  ],
+  "arrival": [
+    {
+      "rate": 100,
+      "n": 300,
+      "p95_ms": 1.901
+    },
+    {
+      "rate": 500,
+      "n": 1500,
+      "p95_ms": 118.095
+    },
+    {
+      "rate": 1000,
+      "n": 3000,
+      "p95_ms": 40.525
+    },
+    {
+      "rate": 2500,
+      "n": 7500,
+      "p95_ms": 2486.859
+    }
+  ],
+  "ttft": [
+    {
+      "c": 1,
+      "n": 120,
+      "median_ms": 1.3455
+    },
+    {
+      "c": 5,
+      "n": 120,
+      "median_ms": 41.2245
+    },
+    {
+      "c": 10,
+      "n": 1000,
+      "median_ms": 41.3645
+    },
+    {
+      "c": 25,
+      "n": 120,
+      "median_ms": 41.983
+    },
+    {
+      "c": 50,
+      "n": 120,
+      "median_ms": 46.2835
+    },
+    {
+      "c": 100,
+      "n": 120,
+      "median_ms": 53.876
+    }
+  ],
+  "storage": [
+    {
+      "name": "single",
+      "n": 100,
+      "db_bytes": 131072,
+      "wal_bytes": 4128272,
+      "bytes_per_call": 1310.72,
+      "retry_keys": 100,
+      "report_ms": 3.432369999998741,
+      "inspect_ms": 3.3847539999953824,
+      "restart_ms": 4.921641999999338,
+      "wal_after_restart": 4128272,
+      "concurrent_report_ms": 3.4320199999910983
+    },
+    {
+      "name": "single",
+      "n": 1000,
+      "db_bytes": 864256,
+      "wal_bytes": 4152992,
+      "bytes_per_call": 864.256,
+      "retry_keys": 1000,
+      "report_ms": 7.478884000008179,
+      "inspect_ms": 3.4131959999967876,
+      "restart_ms": 5.704192999999691,
+      "wal_after_restart": 4152992,
+      "concurrent_report_ms": 7.534509000009848
+    },
+    {
+      "name": "single",
+      "n": 10000,
+      "db_bytes": 7884800,
+      "wal_bytes": 4177712,
+      "bytes_per_call": 788.48,
+      "retry_keys": 10000,
+      "report_ms": 64.02625599999112,
+      "inspect_ms": 3.4690920000031156,
+      "restart_ms": 4.953424999996514,
+      "wal_after_restart": 4177712,
+      "concurrent_report_ms": 63.78805399999976
+    },
+    {
+      "name": "single",
+      "n": 100000,
+      "db_bytes": 78241792,
+      "wal_bytes": 4799832,
+      "bytes_per_call": 782.41792,
+      "retry_keys": 100000,
+      "report_ms": 314.4877000000008,
+      "inspect_ms": 3.683235000011109,
+      "restart_ms": 4.805016000005935,
+      "wal_after_restart": 4799832,
+      "concurrent_report_ms": 314.65800999998805
+    },
+    {
+      "name": "medium",
+      "n": 100,
+      "db_bytes": 131072,
+      "wal_bytes": 4128272,
+      "bytes_per_call": 1310.72,
+      "retry_keys": 100,
+      "report_ms": 3.4431070000096042,
+      "inspect_ms": 3.3820609999963835,
+      "restart_ms": 5.10349699999324,
+      "wal_after_restart": 4128272,
+      "concurrent_report_ms": 3.384468000007246
+    },
+    {
+      "name": "medium",
+      "n": 1000,
+      "db_bytes": 1011712,
+      "wal_bytes": 4169472,
+      "bytes_per_call": 1011.712,
+      "retry_keys": 1000,
+      "report_ms": 3.4819759999891176,
+      "inspect_ms": 3.392441000016788,
+      "restart_ms": 5.603476999993973,
+      "wal_after_restart": 4169472,
+      "concurrent_report_ms": 3.4376840000049924
+    },
+    {
+      "name": "medium",
+      "n": 10000,
+      "db_bytes": 9256960,
+      "wal_bytes": 4181832,
+      "bytes_per_call": 925.696,
+      "retry_keys": 10000,
+      "report_ms": 3.471054000016238,
+      "inspect_ms": 3.3839909999926476,
+      "restart_ms": 5.138897000023235,
+      "wal_after_restart": 4181832,
+      "concurrent_report_ms": 3.649724000013066
+    },
+    {
+      "name": "medium",
+      "n": 100000,
+      "db_bytes": 93102080,
+      "wal_bytes": 4194192,
+      "bytes_per_call": 931.0208,
+      "retry_keys": 100000,
+      "report_ms": 3.713212999997495,
+      "inspect_ms": 3.4081169999922167,
+      "restart_ms": 5.740860000003067,
+      "wal_after_restart": 4194192,
+      "concurrent_report_ms": 3.6166890000117746
+    },
+    {
+      "name": "small",
+      "n": 100,
+      "db_bytes": 147456,
+      "wal_bytes": 4128272,
+      "bytes_per_call": 1474.56,
+      "retry_keys": 100,
+      "report_ms": 3.439197999995258,
+      "inspect_ms": 3.3973520000074586,
+      "restart_ms": 4.984680999996272,
+      "wal_after_restart": 4128272,
+      "concurrent_report_ms": 3.654873999977326
+    },
+    {
+      "name": "small",
+      "n": 1000,
+      "db_bytes": 1253376,
+      "wal_bytes": 4169472,
+      "bytes_per_call": 1253.376,
+      "retry_keys": 1000,
+      "report_ms": 3.451030000007904,
+      "inspect_ms": 3.3870430000035867,
+      "restart_ms": 4.7800989999871035,
+      "wal_after_restart": 4169472,
+      "concurrent_report_ms": 3.450552999993306
+    },
+    {
+      "name": "small",
+      "n": 10000,
+      "db_bytes": 11862016,
+      "wal_bytes": 4181832,
+      "bytes_per_call": 1186.2016,
+      "retry_keys": 10000,
+      "report_ms": 3.7232180000046355,
+      "inspect_ms": 3.394968999998582,
+      "restart_ms": 5.444828000008783,
+      "wal_after_restart": 4181832,
+      "concurrent_report_ms": 3.6631119999981365
+    },
+    {
+      "name": "small",
+      "n": 100000,
+      "db_bytes": 120369152,
+      "wal_bytes": 4194192,
+      "bytes_per_call": 1203.69152,
+      "retry_keys": 100000,
+      "report_ms": 3.59974200000579,
+      "inspect_ms": 3.3861080000008315,
+      "restart_ms": 4.294406000013851,
+      "wal_after_restart": 4194192,
+      "concurrent_report_ms": 3.447135000016033
+    }
+  ],
+  "budgets": [
+    {
+      "concurrency": 10,
+      "configured_picos": 2000000,
+      "accepted": 10,
+      "refused": 2,
+      "inflight": 9,
+      "final_picos": 25000000,
+      "overshoot_picos": 23000000,
+      "overshoot_percent": 1150,
+      "post_crossing_admissions": 0,
+      "post_refusal_dispatches": 0
+    },
+    {
+      "concurrency": 25,
+      "configured_picos": 2000000,
+      "accepted": 25,
+      "refused": 2,
+      "inflight": 24,
+      "final_picos": 62500000,
+      "overshoot_picos": 60500000,
+      "overshoot_percent": 3025,
+      "post_crossing_admissions": 0,
+      "post_refusal_dispatches": 0
+    },
+    {
+      "concurrency": 50,
+      "configured_picos": 2000000,
+      "accepted": 50,
+      "refused": 2,
+      "inflight": 49,
+      "final_picos": 125000000,
+      "overshoot_picos": 123000000,
+      "overshoot_percent": 6150,
+      "post_crossing_admissions": 0,
+      "post_refusal_dispatches": 0
+    },
+    {
+      "concurrency": 100,
+      "configured_picos": 2000000,
+      "accepted": 100,
+      "refused": 2,
+      "inflight": 99,
+      "final_picos": 250000000,
+      "overshoot_picos": 248000000,
+      "overshoot_percent": 12400,
+      "post_crossing_admissions": 0,
+      "post_refusal_dispatches": 0
+    }
+  ],
+  "scores": {
+    "exact": {
+      "expected_turn": {
+        "n": 12,
+        "excluded": 0,
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "delay_turns": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "desired_turn": {
+        "n": 12,
+        "excluded": 0,
+        "tp": 4,
+        "fp": 2,
+        "tn": 5,
+        "fn": 1,
+        "precision": 0.6666666666666666,
+        "recall": 0.8,
+        "f1": 0.7272727272727273,
+        "delay_turns": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "retry": {
+      "expected_turn": {
+        "n": 12,
+        "excluded": 0,
+        "tp": 4,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "delay_turns": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "desired_turn": {
+        "n": 12,
+        "excluded": 0,
+        "tp": 3,
+        "fp": 1,
+        "tn": 7,
+        "fn": 1,
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1": 0.75,
+        "delay_turns": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "semantic": {
+      "expected_turn": {
+        "n": 4,
+        "excluded": 4,
+        "tp": 2,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "delay_turns": [
+          0,
+          0
+        ]
+      },
+      "desired_turn": {
+        "n": 8,
+        "excluded": 0,
+        "tp": 3,
+        "fp": 0,
+        "tn": 4,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "delay_turns": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  }
+}
