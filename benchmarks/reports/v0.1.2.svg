@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1180" viewBox="0 0 1160 1180">
+<rect width="100%" height="100%" fill="#f3f6f8"/>
+<g font-family="system-ui,sans-serif" fill="#182b3e">
+<text x="28" y="39" fill="#182b3e" font-size="26" font-weight="600" text-anchor="start">Scram 0.1.2   /   Native Linux baseline</text>
+<text x="28" y="67" fill="#182b3e" font-size="14" font-weight="400" text-anchor="start">Ubuntu 24.04 · x86_64 · 4 vCPU GitHub runners · loopback · client concurrency C · each bar starts at zero</text>
+<rect x="24" y="90" rx="12" width="548" height="254" fill="white"/>
+<text x="40" y="118" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">JSON latency · ms</text>
+<text x="40" y="141" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">OpenAI 1 KiB · 1,000 calls per level · P50 / P95 / P99</text>
+<text x="38" y="174.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 1</text>
+<rect x="118" y="157.0" width="1.46" height="6.6" fill="#046b82"/>
+<text x="419" y="174.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.98</text>
+<rect x="118" y="165.0" width="2.80" height="6.6" fill="#ab501a"/>
+<text x="485" y="174.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">1.87</text>
+<rect x="118" y="173.0" width="12.72" height="6.6" fill="#67469c"/>
+<text x="551" y="174.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">8.51</text>
+<text x="38" y="204.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 5</text>
+<rect x="118" y="187.0" width="4.75" height="6.6" fill="#046b82"/>
+<text x="419" y="204.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">3.17</text>
+<rect x="118" y="195.0" width="11.25" height="6.6" fill="#ab501a"/>
+<text x="485" y="204.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">7.52</text>
+<rect x="118" y="203.0" width="32.23" height="6.6" fill="#67469c"/>
+<text x="551" y="204.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">21.56</text>
+<text x="38" y="234.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 10</text>
+<rect x="118" y="217.0" width="10.24" height="6.6" fill="#046b82"/>
+<text x="419" y="234.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">6.85</text>
+<rect x="118" y="225.0" width="41.20" height="6.6" fill="#ab501a"/>
+<text x="485" y="234.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">27.56</text>
+<rect x="118" y="233.0" width="91.08" height="6.6" fill="#67469c"/>
+<text x="551" y="234.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">60.91</text>
+<text x="38" y="264.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 25</text>
+<rect x="118" y="247.0" width="22.62" height="6.6" fill="#046b82"/>
+<text x="419" y="264.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">15.13</text>
+<rect x="118" y="255.0" width="55.08" height="6.6" fill="#ab501a"/>
+<text x="485" y="264.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">36.84</text>
+<rect x="118" y="263.0" width="67.91" height="6.6" fill="#67469c"/>
+<text x="551" y="264.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">45.42</text>
+<text x="38" y="294.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 50</text>
+<rect x="118" y="277.0" width="69.61" height="6.6" fill="#046b82"/>
+<text x="419" y="294.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">46.56</text>
+<rect x="118" y="285.0" width="167.49" height="6.6" fill="#ab501a"/>
+<text x="485" y="294.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">112.02</text>
+<rect x="118" y="293.0" width="235.00" height="6.6" fill="#67469c"/>
+<text x="551" y="294.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">157.17</text>
+<text x="38" y="324.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 100</text>
+<rect x="118" y="307.0" width="98.82" height="6.6" fill="#046b82"/>
+<text x="419" y="324.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">66.09</text>
+<rect x="118" y="315.0" width="156.59" height="6.6" fill="#ab501a"/>
+<text x="485" y="324.0" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">104.73</text>
+<rect x="118" y="323.0" width="157.77" height="6.6" fill="#67469c"/>
+<text x="551" y="324.0" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">105.52</text>
+<rect x="586" y="90" rx="12" width="548" height="254" fill="white"/>
+<text x="602" y="118" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">Successful requests per second</text>
+<text x="602" y="141" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">OpenAI 1 KiB · shared session · five nodes</text>
+<text x="600" y="174.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 1</text>
+<rect x="680" y="157.0" width="136.58" height="19.9" fill="#046b82"/>
+<text x="1113" y="174.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">773.23</text>
+<text x="600" y="204.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 5</text>
+<rect x="680" y="187.0" width="215.02" height="19.9" fill="#046b82"/>
+<text x="1113" y="204.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">1217.30</text>
+<text x="600" y="234.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 10</text>
+<rect x="680" y="217.0" width="164.42" height="19.9" fill="#046b82"/>
+<text x="1113" y="234.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">930.84</text>
+<text x="600" y="264.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 25</text>
+<rect x="680" y="247.0" width="234.72" height="19.9" fill="#046b82"/>
+<text x="1113" y="264.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">1328.82</text>
+<text x="600" y="294.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 50</text>
+<rect x="680" y="277.0" width="163.88" height="19.9" fill="#046b82"/>
+<text x="1113" y="294.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">927.74</text>
+<text x="600" y="324.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 100</text>
+<rect x="680" y="307.0" width="235.00" height="19.9" fill="#046b82"/>
+<text x="1113" y="324.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">1330.40</text>
+<rect x="24" y="358" rx="12" width="548" height="254" fill="white"/>
+<text x="40" y="386" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">First content delta · median ms</text>
+<text x="40" y="409" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">OpenAI burst · 50 deltas · 120 calls per level except 1,000 at C10</text>
+<text x="38" y="442.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 1</text>
+<rect x="118" y="425.0" width="5.87" height="19.9" fill="#046b82"/>
+<text x="551" y="442.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">1.35</text>
+<text x="38" y="472.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 5</text>
+<rect x="118" y="455.0" width="179.82" height="19.9" fill="#046b82"/>
+<text x="551" y="472.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">41.22</text>
+<text x="38" y="502.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 10</text>
+<rect x="118" y="485.0" width="180.43" height="19.9" fill="#046b82"/>
+<text x="551" y="502.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">41.36</text>
+<text x="38" y="532.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 25</text>
+<rect x="118" y="515.0" width="183.12" height="19.9" fill="#046b82"/>
+<text x="551" y="532.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">41.98</text>
+<text x="38" y="562.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 50</text>
+<rect x="118" y="545.0" width="201.88" height="19.9" fill="#046b82"/>
+<text x="551" y="562.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">46.28</text>
+<text x="38" y="592.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 100</text>
+<rect x="118" y="575.0" width="235.00" height="19.9" fill="#046b82"/>
+<text x="551" y="592.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">53.88</text>
+<rect x="586" y="358" rx="12" width="548" height="254" fill="white"/>
+<text x="602" y="386" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">Proxy resident memory · MiB</text>
+<text x="602" y="409" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">Maximum sampled RSS in each JSON load phase</text>
+<text x="600" y="442.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 1</text>
+<rect x="680" y="425.0" width="147.20" height="19.9" fill="#046b82"/>
+<text x="1113" y="442.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">14.36</text>
+<text x="600" y="472.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 5</text>
+<rect x="680" y="455.0" width="151.17" height="19.9" fill="#046b82"/>
+<text x="1113" y="472.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">14.74</text>
+<text x="600" y="502.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 10</text>
+<rect x="680" y="485.0" width="159.46" height="19.9" fill="#046b82"/>
+<text x="1113" y="502.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">15.55</text>
+<text x="600" y="532.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 25</text>
+<rect x="680" y="515.0" width="169.11" height="19.9" fill="#046b82"/>
+<text x="1113" y="532.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">16.49</text>
+<text x="600" y="562.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 50</text>
+<rect x="680" y="545.0" width="193.58" height="19.9" fill="#046b82"/>
+<text x="1113" y="562.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">18.88</text>
+<text x="600" y="592.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">C 100</text>
+<rect x="680" y="575.0" width="235.00" height="19.9" fill="#046b82"/>
+<text x="1113" y="592.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">22.92</text>
+<rect x="24" y="626" rx="12" width="548" height="254" fill="white"/>
+<text x="40" y="654" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">Spend over budget · simulated µUSD</text>
+<text x="40" y="677" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">2 µUSD lifetime limit · calls still open at first crossing</text>
+<text x="38" y="717.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">9 open</text>
+<rect x="118" y="693.0" width="21.79" height="32.4" fill="#046b82"/>
+<text x="551" y="717.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">23.00</text>
+<text x="38" y="762.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">24 open</text>
+<rect x="118" y="738.0" width="57.33" height="32.4" fill="#046b82"/>
+<text x="551" y="762.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">60.50</text>
+<text x="38" y="807.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">49 open</text>
+<rect x="118" y="783.0" width="116.55" height="32.4" fill="#046b82"/>
+<text x="551" y="807.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">123.00</text>
+<text x="38" y="852.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">99 open</text>
+<rect x="118" y="828.0" width="235.00" height="32.4" fill="#046b82"/>
+<text x="551" y="852.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">248.00</text>
+<rect x="586" y="626" rx="12" width="548" height="254" fill="white"/>
+<text x="602" y="654" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">SQLite main file · MiB</text>
+<text x="602" y="677" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">Settled calls · one session / 100 per session / 10 per session</text>
+<text x="600" y="717.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">100</text>
+<rect x="680" y="693.0" width="0.26" height="10.8" fill="#046b82"/>
+<text x="981" y="717.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.12</text>
+<rect x="680" y="706.0" width="0.26" height="10.8" fill="#ab501a"/>
+<text x="1047" y="717.5" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">0.12</text>
+<rect x="680" y="719.0" width="0.29" height="10.8" fill="#67469c"/>
+<text x="1113" y="717.5" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">0.14</text>
+<text x="600" y="762.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">1,000</text>
+<rect x="680" y="738.0" width="1.69" height="10.8" fill="#046b82"/>
+<text x="981" y="762.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.82</text>
+<rect x="680" y="751.0" width="1.98" height="10.8" fill="#ab501a"/>
+<text x="1047" y="762.5" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">0.96</text>
+<rect x="680" y="764.0" width="2.45" height="10.8" fill="#67469c"/>
+<text x="1113" y="762.5" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">1.20</text>
+<text x="600" y="807.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">10,000</text>
+<rect x="680" y="783.0" width="15.39" height="10.8" fill="#046b82"/>
+<text x="981" y="807.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">7.52</text>
+<rect x="680" y="796.0" width="18.07" height="10.8" fill="#ab501a"/>
+<text x="1047" y="807.5" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">8.83</text>
+<rect x="680" y="809.0" width="23.16" height="10.8" fill="#67469c"/>
+<text x="1113" y="807.5" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">11.31</text>
+<text x="600" y="852.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">100,000</text>
+<rect x="680" y="828.0" width="152.75" height="10.8" fill="#046b82"/>
+<text x="981" y="852.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">74.62</text>
+<rect x="680" y="841.0" width="181.77" height="10.8" fill="#ab501a"/>
+<text x="1047" y="852.5" fill="#ab501a" font-size="13" font-weight="600" text-anchor="end">88.79</text>
+<rect x="680" y="854.0" width="235.00" height="10.8" fill="#67469c"/>
+<text x="1113" y="852.5" fill="#67469c" font-size="13" font-weight="600" text-anchor="end">114.79</text>
+<rect x="24" y="894" rx="12" width="548" height="254" fill="white"/>
+<text x="40" y="922" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">Detector F1 · synthetic utility labels</text>
+<text x="40" y="945" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">Unreviewed sequences · separate from rule conformance</text>
+<text x="38" y="993.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">exact</text>
+<rect x="118" y="961.0" width="199.39" height="44.8" fill="#046b82"/>
+<text x="551" y="993.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.73</text>
+<text x="38" y="1053.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">retry</text>
+<rect x="118" y="1021.0" width="205.62" height="44.8" fill="#046b82"/>
+<text x="551" y="1053.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.75</text>
+<text x="38" y="1113.0" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">semantic</text>
+<rect x="118" y="1081.0" width="235.00" height="44.8" fill="#046b82"/>
+<text x="551" y="1113.0" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">0.86</text>
+<rect x="586" y="894" rx="12" width="548" height="254" fill="white"/>
+<text x="602" y="922" fill="#182b3e" font-size="18" font-weight="600" text-anchor="start">Client scheduling delay · P95 ms</text>
+<text x="602" y="945" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">Requests scheduled per second · 25 workers · 3 s each</text>
+<text x="600" y="985.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">100/s</text>
+<rect x="680" y="961.0" width="0.18" height="32.4" fill="#046b82"/>
+<text x="1113" y="985.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">1.90</text>
+<text x="600" y="1030.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">500/s</text>
+<rect x="680" y="1006.0" width="11.16" height="32.4" fill="#046b82"/>
+<text x="1113" y="1030.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">118.09</text>
+<text x="600" y="1075.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">1000/s</text>
+<rect x="680" y="1051.0" width="3.83" height="32.4" fill="#046b82"/>
+<text x="1113" y="1075.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">40.52</text>
+<text x="600" y="1120.5" fill="#182b3e" font-size="13" font-weight="400" text-anchor="start">2500/s</text>
+<rect x="680" y="1096.0" width="235.00" height="32.4" fill="#046b82"/>
+<text x="1113" y="1120.5" fill="#046b82" font-size="13" font-weight="600" text-anchor="end">2486.86</text>
+</g></svg>

@@ -6,21 +6,23 @@ on:
         type: choice
         options: [quick, latency, streaming, concurrency, budgets, storage, resources, detection, diagnostics, soak, full]
         default: quick
+      duration:
+        type: choice
+        options: [5m, 30m]
+        default: 5m
   pull_request:
     paths: ['benchmarks/**', 'scripts/run-benchmarks.sh', '.github/workflows/benchmark.yml']
-  push:
-    branches: [benchmark/v0.1.3-baseline]
+
 permissions:
   contents: read
+
 jobs:
   measure:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[stability]') || contains(github.event.head_commit.message, '[matrix]') || contains(github.event.head_commit.message, '[diagnostics]')
-    strategy:
-      fail-fast: false
-      matrix:
-        task: ${{ fromJSON(contains(github.event.head_commit.message, '[diagnostics]') && '["diagnostics"]' || contains(github.event.head_commit.message, '[matrix]') && '["latency","streaming","concurrency","resources","budgets","storage","detection"]' || github.event_name == 'push' && '["5m","30m"]' || '["manual"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 48
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 48 }}
+    env:
+      PROFILE: ${{ inputs.profile || 'quick' }}
+      DURATION: ${{ inputs.duration || '5m' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -35,14 +37,13 @@ jobs:
           curl --retry 3 -fsSLO https://github.com/Vansh0Sharma/scram/releases/download/v0.1.2/scram-0.1.2-linux-x86_64.tar.gz
           echo 'a66dea1ed8568e963cf8e19cb9a825fa407401fa3b62122563c5222aadc8f1ef  scram-0.1.2-linux-x86_64.tar.gz' | sha256sum -c -
       - name: Exercise release on loopback
-        env:
-          PROFILE: ${{ matrix.task != 'manual' && matrix.task || inputs.profile || 'quick' }}
         run: |
           ulimit -n 4096
           python3 -B -m unittest discover benchmarks
           options=()
+          limit=41m
           case "$PROFILE" in
-            5m|30m) options+=(--duration "$PROFILE"); PROFILE=soak ;;
+            quick) limit=9m ;;
             storage) options+=(--storage-max 100000) ;;
           esac
           case "$PROFILE" in
@@ -53,11 +54,14 @@ jobs:
                 echo "::warning::Optional assets unavailable"
               fi ;;
           esac
-          timeout -k 20s 41m ./scripts/run-benchmarks.sh "$PROFILE" --samples 5000 --interval 0.1 --out target/results "${options[@]}"
+          timeout -k 20s "$limit" ./scripts/run-benchmarks.sh "$PROFILE" --duration "$DURATION" \
+            --samples 5000 --interval 0.1 --out target/results "${options[@]}"
+          test -s target/results/summary.md
+          test -s target/results/summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: baseline-${{ matrix.task }}
+          name: baseline-${{ env.PROFILE }}
           path: |
             target/results/*.json
             target/results/*.jsonl

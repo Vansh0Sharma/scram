@@ -19,20 +19,20 @@ def classify(cases, key):
     def ratio(a, b):
         return a / b if b else None
 
-    return dict(
-        n=len(eligible),
-        excluded=len(cases) - len(eligible),
-        tp=tp,
-        fp=fp,
-        tn=tn,
-        fn=fn,
-        precision=ratio(tp, tp + fp),
-        recall=ratio(tp, tp + fn),
-        f1=ratio(2 * tp, 2 * tp + fp + fn),
-        delay_turns=[
+    return {
+        "n": len(eligible),
+        "excluded": len(cases) - len(eligible),
+        "tp": tp,
+        "fp": fp,
+        "tn": tn,
+        "fn": fn,
+        "precision": ratio(tp, tp + fp),
+        "recall": ratio(tp, tp + fn),
+        "f1": ratio(2 * tp, 2 * tp + fp + fn),
+        "delay_turns": [
             x["observed"] - x[key] for x in eligible if x["observed"] and x[key]
         ],
-    )
+    }
 
 
 def tapes(case):
@@ -51,21 +51,21 @@ def tapes(case):
             data = json.loads(tape["request"])
             origin = turn["origin"]
             answer = json.loads(fixtures[origin]["events"][0])["choices"][0]["message"]
-            result = dict(
-                F='{"ok":false}',
-                S='{"ok":true}',
-                R='{"ok":false}',
-                E='{"results":[]}',
-                U="error threshold is low",
-            )
+            result = {
+                "F": '{"ok":false}',
+                "S": '{"ok":true}',
+                "R": '{"ok":false}',
+                "E": '{"results":[]}',
+                "U": "error threshold is low",
+            }
             data["messages"].extend(
                 [
                     answer,
-                    dict(
-                        role="tool",
-                        tool_call_id=f"id{origin}",
-                        content=result[turn["result"]],
-                    ),
+                    {
+                        "role": "tool",
+                        "tool_call_id": f"id{origin}",
+                        "content": result[turn["result"]],
+                    },
                 ]
             )
             tape["request"] = encode(data)
@@ -102,7 +102,7 @@ def measure(a, cases, semantic):
                 ]
                 ids.append(int(r.headers["x-scram-call-id"]))
                 rows.append(
-                    dict(status=200, session=s, node=turn["node"], call=ids[-1])
+                    {"status": 200, "session": s, "node": turn["node"], "call": ids[-1]}
                 )
                 if semantic:
                     time.sleep(0.08)
@@ -125,12 +125,12 @@ def measure(a, cases, semantic):
                 r = request(lab.port, fence["path"], fence["request"], "fence")
                 assert r.status == 200 and r.read() == fence["events"][0].encode()
                 rows.append(
-                    dict(
-                        status=200,
-                        session="fence",
-                        node="n0",
-                        call=int(r.headers["x-scram-call-id"]),
-                    )
+                    {
+                        "status": 200,
+                        "session": "fence",
+                        "node": "n0",
+                        "call": int(r.headers["x-scram-call-id"]),
+                    }
                 )
             deadline = clock() + 45
             while not lab.sql("select 1 from semantic_warnings where session='fence'"):
@@ -177,7 +177,7 @@ def detection(a):
         }
         for k, items in groups.items()
     }
-    write(a.out / "detection.json", dict(cases=cases, scores=scores))
+    write(a.out / "detection.json", {"cases": cases, "scores": scores})
     for c in cases:
         if c["expected_turn"] is not None and c["observed"] is not None:
             assert c["expected_turn"] == c["observed"], c

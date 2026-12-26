@@ -281,12 +281,25 @@ impl Load {
                 .copied()
                 .eq(f.events.iter().flat_map(|v| v.bytes()))
         };
-        Ok(
-            json!({"epoch_us":epoch,"i":k,"session":session,"node":node,"stream":f.stream,"status":status,"call":call,
-      "start_us":us(start-self.start),"queue_us":us(start-due),"latency_us":us(done-due),"service_us":us(done-start),
-      "headers_us":headers,"body_us":first,"deltas_us":marks,"marker_us":terminal,"integrity":ok,
-      "bytes":got.len(),"request_bytes":f.request.len()}),
-        )
+        let refusal = if status == 429 {
+            let data: Value = serde_json::from_slice(&got).unwrap_or_default();
+            Some(
+                data["error"]["session"] == session
+                    && data["error"]["code"] == "agent_circuit_breaker_tripped"
+                    && data["error"]["reason"]["ToolLoop"]["node"] == "n0",
+            )
+        } else {
+            None
+        };
+        Ok(json!({
+            "epoch_us":epoch, "i":k, "session":session, "node":node, "stream":f.stream,
+            "status":status, "call":call, "valid_refusal":refusal,
+            "start_us":us(start-self.start), "queue_us":us(start-due),
+            "latency_us":us(done-due), "service_us":us(done-start),
+            "headers_us":headers, "body_us":first, "deltas_us":marks,
+            "marker_us":terminal, "integrity":ok, "bytes":got.len(),
+            "request_bytes":f.request.len()
+        }))
     }
 }
 #[tokio::main(worker_threads = 2)]

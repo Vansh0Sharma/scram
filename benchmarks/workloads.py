@@ -6,6 +6,7 @@ import resource
 import select
 import struct
 import subprocess
+import sys
 import termios
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -57,14 +58,14 @@ def compare(a, name, tapes, c, n, flags=(), pattern="shared", rate=0, trials=1):
                     lab.validate(prior + rows)
                     append(
                         a.out / "extras.jsonl",
-                        dict(
-                            name=name,
-                            trial=trial,
-                            startup_ms=lab.startup_ms,
-                            semantic_skips=lab.sql(
+                        {
+                            "name": name,
+                            "trial": trial,
+                            "startup_ms": lab.startup_ms,
+                            "semantic_skips": lab.sql(
                                 "select reason,sum(count) from semantic_skips group by reason"
                             ),
-                        ),
+                        },
                     )
                     if max(r["latency_us"] for r in rows) > 10_000_000:
                         return False
@@ -152,12 +153,16 @@ def streaming(a, quick=False):
 
 def concurrency(a):
     rates = []
-    low, high = resource.getrlimit(resource.RLIMIT_NOFILE)
+    low, _ = resource.getrlimit(resource.RLIMIT_NOFILE)
     for c in (1, 5, 10, 25, 50, 100, 250, 500):
         if c * 2 + 100 > low or c > a.max_concurrency:
             append(
                 a.out / "skips.jsonl",
-                dict(name="ramp", reason="descriptor or configured limit", from_c=c),
+                {
+                    "name": "ramp",
+                    "reason": "descriptor or configured limit",
+                    "from_c": c,
+                },
             )
             break
         info = Path("/proc/meminfo")
@@ -166,13 +171,15 @@ def concurrency(a):
             and int(info.read_text().split("MemAvailable:")[1].split()[0]) < 1024**2
         ):
             append(
-                a.out / "skips.jsonl", dict(name="ramp", reason="low memory", from_c=c)
+                a.out / "skips.jsonl",
+                {"name": "ramp", "reason": "low memory", "from_c": c},
             )
             break
         rate = compare(a, f"ramp-{c}", [fixture()], c, max(1000, c * 4))
         if rate is False:
             append(
-                a.out / "skips.jsonl", dict(name="ramp", reason=">10s tail", after_c=c)
+                a.out / "skips.jsonl",
+                {"name": "ramp", "reason": ">10s tail", "after_c": c},
             )
             break
         if rate:
@@ -185,7 +192,7 @@ def concurrency(a):
         ):
             append(
                 a.out / "skips.jsonl",
-                dict(name="ramp", reason="throughput plateau", after_c=c),
+                {"name": "ramp", "reason": "throughput plateau", "after_c": c},
             )
             break
     for pattern in ["many", "repeat", "shared", "refusals"]:
@@ -218,12 +225,17 @@ def dashboard(a):
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 26, 110, 0, 0))
 
-            def attach():
-                os.setsid()
-                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-
+            # Attach the PTY after exec. Never run Python preexec_fn in the
+            # multithreaded sampler process.
             lab.proxy = subprocess.Popen(
                 [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import os, sys, fcntl, termios; "
+                        "os.setsid(); fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
+                        "os.execv(sys.argv[1],sys.argv[1:])"
+                    ),
                     a.exe,
                     "serve",
                     "--tui",
@@ -238,7 +250,6 @@ def dashboard(a):
                 stdin=slave,
                 stdout=slave,
                 stderr=slave,
-                preexec_fn=attach,
             )
             screen = b""
             end = clock() + 5
@@ -317,16 +328,16 @@ def storage(a):
                 wal = size(str(lab.db) + "-wal")
                 keys = lab.sql("select count(*) from retry_seen")[0][0]
                 assert keys == n, (keys, n)
-                measure = dict(
-                    name=pattern,
-                    n=n,
-                    db_bytes=db,
-                    wal_bytes=wal,
-                    bytes_per_call=db / n,
-                    retry_keys=keys,
-                    report_ms=cli("report"),
-                    inspect_ms=cli("inspect"),
-                )
+                measure = {
+                    "name": pattern,
+                    "n": n,
+                    "db_bytes": db,
+                    "wal_bytes": wal,
+                    "bytes_per_call": db / n,
+                    "retry_keys": keys,
+                    "report_ms": cli("report"),
+                    "inspect_ms": cli("inspect"),
+                }
                 lab.start()
                 measure.update(
                     restart_ms=lab.startup_ms,

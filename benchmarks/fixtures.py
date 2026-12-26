@@ -27,8 +27,13 @@ def fixture(
 ):
     chat = dialect == "openai"
     stream = bool(deltas or tools and mode != "json")
-    msg = dict(role="user", content=f"{slot:04}ID0000000000000000")
-    request = dict(model="fixture", messages=[msg], stream=stream, max_tokens=8192)
+    msg = {"role": "user", "content": f"{slot:04}ID0000000000000000"}
+    request = {
+        "model": "fixture",
+        "messages": [msg],
+        "stream": stream,
+        "max_tokens": 8192,
+    }
     if chat and stream:
         request["stream_options"] = {"include_usage": True}
     msg["content"] += "x" * (size - len(encode(request)))
@@ -49,11 +54,13 @@ def fixture(
 
     def chunk(data, visible=False, finish=None):
         emit(
-            "", dict(choices=[dict(index=0, delta=data, finish_reason=finish)]), visible
+            "",
+            {"choices": [{"index": 0, "delta": data, "finish_reason": finish}]},
+            visible,
         )
 
     def block(kind, index, value=None, visible=False):
-        data = dict(index=index)
+        data = {"index": index}
         if kind == "start":
             data["content_block"] = value
         if kind == "delta":
@@ -61,88 +68,91 @@ def fixture(
         emit("content_block_" + kind, data, visible)
 
     usage = (
-        dict(prompt_tokens=10, completion_tokens=2, total_tokens=12)
+        {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
         if chat
-        else dict(input_tokens=10, output_tokens=2)
+        else {"input_tokens": 10, "output_tokens": 2}
     )
     if mode == "cache":
         if chat:
-            usage.update(prompt_tokens_details=dict(cached_tokens=3))
+            usage.update(prompt_tokens_details={"cached_tokens": 3})
         else:
             usage.update(
                 cache_read_input_tokens=3,
                 cache_creation_input_tokens=4,
-                cache_creation=dict(
-                    ephemeral_5m_input_tokens=4, ephemeral_1h_input_tokens=0
-                ),
+                cache_creation={
+                    "ephemeral_5m_input_tokens": 4,
+                    "ephemeral_1h_input_tokens": 0,
+                },
             )
     if mode == "missing":
         usage = {}
     if not stream:
         body = text or "y" * output
         if chat:
-            assistant = dict(role="assistant", content=body)
+            assistant = {"role": "assistant", "content": body}
             if tools:
                 assistant.update(
                     tool_calls=[
-                        dict(
-                            id=tool_id,
-                            type="function",
-                            function=dict(name="search", arguments=args),
-                        )
+                        {
+                            "id": tool_id,
+                            "type": "function",
+                            "function": {"name": "search", "arguments": args},
+                        }
                     ]
                 )
-            data = dict(
-                id="bench",
-                model="fixture",
-                created=1,
-                object="chat.completion",
-                choices=[
-                    dict(
-                        index=0,
-                        message=assistant,
-                        finish_reason="tool_calls" if tools else "stop",
-                    )
+            data = {
+                "id": "bench",
+                "model": "fixture",
+                "created": 1,
+                "object": "chat.completion",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": assistant,
+                        "finish_reason": "tool_calls" if tools else "stop",
+                    }
                 ],
-            )
+            }
         else:
-            data = dict(
-                id="bench",
-                type="message",
-                role="assistant",
-                model="fixture",
-                content=[dict(type="text", text=body)],
-                stop_reason="end_turn",
-            )
+            data = {
+                "id": "bench",
+                "type": "message",
+                "role": "assistant",
+                "model": "fixture",
+                "content": [{"type": "text", "text": body}],
+                "stop_reason": "end_turn",
+            }
         if usage:
             data.update(usage=usage)
         events.append(encode({"error": "fixture"} if mode == "error" else data))
     else:
         events.append(": heartbeat\n\n")
         if chat:
-            chunk(dict(role="assistant"))
+            chunk({"role": "assistant"})
         else:
             emit(
                 "message_start",
-                dict(
-                    message=dict(
-                        id="m",
-                        type="message",
-                        role="assistant",
-                        content=[],
-                        model="fixture",
-                        usage=dict(input_tokens=10, output_tokens=0) if usage else {},
-                    )
-                ),
+                {
+                    "message": {
+                        "id": "m",
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [],
+                        "model": "fixture",
+                        "usage": {"input_tokens": 10, "output_tokens": 0}
+                        if usage
+                        else {},
+                    }
+                },
             )
             if deltas:
-                block("start", 0, dict(type="text", text=""))
+                block("start", 0, {"type": "text", "text": ""})
         for i in range(deltas):
             word = f"{i:04}"
             if chat:
-                chunk(dict(content=word), True)
+                chunk({"content": word}, True)
             else:
-                block("delta", 0, dict(type="text_delta", text=word), True)
+                block("delta", 0, {"type": "text_delta", "text": word}, True)
         if deltas and not chat:
             block("stop", 0)
         for part in range(2):
@@ -150,28 +160,28 @@ def fixture(
                 piece = args[:5] if not part else args[5:]
                 idx = j + int(bool(deltas))
                 if chat:
-                    call = dict(index=j, function=dict(arguments=piece))
+                    call = {"index": j, "function": {"arguments": piece}}
                     if not part:
                         call.update(id=f"{tool_id}{j}", type="function")
                         call["function"]["name"] = "search"
-                    chunk(dict(tool_calls=[call]), True)
+                    chunk({"tool_calls": [call]}, True)
                 else:
                     if not part:
                         block(
                             "start",
                             idx,
-                            dict(
-                                type="tool_use",
-                                id=f"{tool_id}{j}",
-                                name="search",
-                                input={},
-                            ),
+                            {
+                                "type": "tool_use",
+                                "id": f"{tool_id}{j}",
+                                "name": "search",
+                                "input": {},
+                            },
                             True,
                         )
                     block(
                         "delta",
                         idx,
-                        dict(type="input_json_delta", partial_json=piece),
+                        {"type": "input_json_delta", "partial_json": piece},
                         True,
                     )
                     if part:
@@ -179,33 +189,33 @@ def fixture(
         if chat:
             chunk({}, finish="tool_calls" if tools else "stop")
             if usage:
-                emit("", dict(usage=usage, choices=[]))
+                emit("", {"usage": usage, "choices": []})
             events.append("data: [DONE]\n\n")
         else:
             emit(
                 "message_delta",
-                dict(
-                    delta=dict(stop_reason="tool_use" if tools else "end_turn"),
-                    usage=dict(output_tokens=2) if usage else {},
-                ),
+                {
+                    "delta": {"stop_reason": "tool_use" if tools else "end_turn"},
+                    "usage": {"output_tokens": 2} if usage else {},
+                },
             )
             emit("message_stop", {})
         if mode == "eof":
             events.pop()
-    return dict(
-        path="/v1/chat/completions" if chat else "/v1/messages",
-        request=encode(request),
-        events=events,
-        content=content,
-        stream=stream,
-        delay=delay,
-        first=first,
-        cadence=cadence,
-        fragment=fragment,
-        barrier=barrier,
-        gate=gate,
-        status=503 if mode == "error" else 200,
-    )
+    return {
+        "path": "/v1/chat/completions" if chat else "/v1/messages",
+        "request": encode(request),
+        "events": events,
+        "content": content,
+        "stream": stream,
+        "delay": delay,
+        "first": first,
+        "cadence": cadence,
+        "fragment": fragment,
+        "barrier": barrier,
+        "gate": gate,
+        "status": 503 if mode == "error" else 200,
+    }
 
 
 def mixed():

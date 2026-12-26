@@ -1,12 +1,14 @@
 """Derive distributions again from raw observations, including archived runs."""
 
 import csv
+import itertools
 import json
 import math
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median, pstdev
 
+import validate
 from lab import write
 
 
@@ -31,14 +33,14 @@ def distribution(data):
     n = len(values)
     if not n:
         return {"n": 0}
-    result = dict(
-        n=n,
-        min=values[0],
-        mean=mean(values),
-        p50=median(values),
-        max=values[-1],
-        sd=pstdev(values),
-    )
+    result = {
+        "n": n,
+        "min": values[0],
+        "mean": mean(values),
+        "p50": median(values),
+        "max": values[-1],
+        "sd": pstdev(values),
+    }
     for percentile, minimum in [(90, 100), (95, 200), (99, 1000)]:
         if n >= minimum:
             result[f"p{percentile}"] = values[math.ceil(n * percentile / 100) - 1]
@@ -75,7 +77,7 @@ def metrics(rows):
     result.update(
         ttft_us=distribution(d[0] for d in marks),
         last_us=distribution(d[-1] for d in marks),
-        inter_us=distribution(b - a for d in marks for a, b in zip(d, d[1:])),
+        inter_us=distribution(b - a for d in marks for a, b in itertools.pairwise(d)),
         first_gap_us=distribution(
             r["first_gap_us"] for r in rows if "first_gap_us" in r
         ),
@@ -135,23 +137,15 @@ def summarize(out):
         key = b["name"], "direct" if b["direct"] else "proxy"
         if not b["phase"].startswith("trial") and b["phase"] != "steady":
             key = (b["name"] + "/" + b["phase"], key[1])
-        all_rows = b.get("warmup", []) + b["rows"]
-        assert len(all_rows) == b["job"]["n"] + b["job"].get("warm", 0)
-        assert all(
-            (r["status"] == 200 and r["integrity"])
-            or (
-                r["status"] == 429
-                and not b["direct"]
-                and b["job"]["pattern"] == "refusals"
-                and r["i"] % 20 == 0
-            )
-            for r in all_rows
-        )
-        assert sum(r["status"] == 200 for r in all_rows) == b["dispatches"]
+        validate.batch(b)
         if b.get("warmup"):
             pre = sorted(b["warmup"], key=lambda r: r["i"])
             cold.append(
-                dict(name=key[0], path=key[1], first_request_us=pre[0]["latency_us"])
+                {
+                    "name": key[0],
+                    "path": key[1],
+                    "first_request_us": pre[0]["latency_us"],
+                }
             )
             warm.append(
                 dict(
@@ -178,7 +172,13 @@ def summarize(out):
                 n=len(rows),
                 success=len(successes),
                 refused=len(rows) - len(successes),
-                unexpected_error_rate=0,
+                unexpected_error_rate=sum(r["status"] not in (200, 429) for r in rows)
+                / len(rows),
+                active_load_us=elapsed,
+                timed_dispatches=len(successes),
+                client_cpu_including_warmup_s=sum(b["client_cpu_s"] for b in batches)
+                if all("client_cpu_s" in b for b in batches)
+                else None,
                 upstream_including_warmup=sum(b["dispatches"] for b in batches),
                 successful_rps=len(successes) * 1e6 / elapsed,
                 peak_active=max(peak(b["rows"]) for b in batches),
@@ -239,15 +239,15 @@ def summarize(out):
     )
     write(
         out / "summary.json",
-        dict(
-            schema=1,
-            environment=env,
-            results=summary,
-            comparisons=comparisons,
-            checks=len(checks),
-            skips=list(read(out / "skips.jsonl")),
-            storage=list(read(out / "storage.jsonl")),
-        ),
+        {
+            "schema": 1,
+            "environment": env,
+            "results": summary,
+            "comparisons": comparisons,
+            "checks": len(checks),
+            "skips": list(read(out / "skips.jsonl")),
+            "storage": list(read(out / "storage.jsonl")),
+        },
     )
     with (out / "summary.md").open("w") as f:
         print(
@@ -281,10 +281,38 @@ def summarize(out):
                 )
             ]
             print("| " + " | ".join(map(str, cells)) + " |", file=f)
+        if comparisons:
+            print("\n## Differences of percentiles (proxy minus direct, ms)\n", file=f)
+            print(
+                "| Workload | P50 | P95 | P99 | TTFT P95 |\n|---|---:|---:|---:|---:|",
+                file=f,
+            )
+            for row in comparisons:
+                keys = [
+                    "latency_us_p50",
+                    "latency_us_p95",
+                    "latency_us_p99",
+                    "ttft_us_p95",
+                ]
+                values = [f"{row[k] / 1000:.4f}" if k in row else "—" for k in keys]
+                print("| " + row["name"] + " | " + " | ".join(values) + " |", file=f)
+        print(f"\nLedger reconciliations passed: {len(checks)}", file=f)
+        for file in ["detection", "accounting", "stability"]:
+            path = out / (file + ".json")
+            if path.exists():
+                value = json.loads(path.read_text())
+                if file == "detection":
+                    value = value["scores"]
+                print(
+                    f"\n## {file.title()}\n\n```json\n{json.dumps(value, indent=2)}\n```",
+                    file=f,
+                )
     assert json.loads((out / "summary.json").read_text())["results"] == summary
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Assertions required")
     import sys
 
     summarize(Path(sys.argv[1]))

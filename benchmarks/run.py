@@ -44,13 +44,13 @@ def soak(a, seconds):
             lab.validate(rows, incremental=True)
             append(
                 a.out / "stability.jsonl",
-                dict(
-                    at=clock() - start,
-                    batch_lag_s=lag,
-                    completed=sum(r["status"] == 200 for r in batch),
-                    refused=sum(r["status"] == 429 for r in batch),
-                    dispatches=lab.count(),
-                ),
+                {
+                    "at": clock() - start,
+                    "batch_lag_s": lag,
+                    "completed": sum(r["status"] == 200 for r in batch),
+                    "refused": sum(r["status"] == 429 for r in batch),
+                    "dispatches": lab.count(),
+                },
             )
         time.sleep(max(0, start + seconds - clock()))
         elapsed = clock() - start
@@ -63,15 +63,15 @@ def soak(a, seconds):
         assert len(rows) - settled == (total + 19) // 20
         write(
             a.out / "stability.json",
-            dict(
-                duration_s=seconds,
-                actual_s=elapsed,
-                seed_calls=3,
-                scheduled=total,
-                settled=settled,
-                refusals=len(rows) - settled,
-                upstream=lab.count(),
-            ),
+            {
+                "duration_s": seconds,
+                "actual_s": elapsed,
+                "seed_calls": 3,
+                "scheduled": total,
+                "settled": settled,
+                "refusals": len(rows) - settled,
+                "upstream": lab.count(),
+            },
         )
 
 
@@ -90,26 +90,32 @@ def environment(a):
             info["distribution"] = platform.freedesktop_os_release()["PRETTY_NAME"]
         except OSError:
             pass
-    return dict(
-        schema=1,
-        release_commit=None if a.binary else "162640c9e14e344b6a9ba2d3f30904654df8ff4f",
-        started_utc=time.strftime("%FT%TZ", time.gmtime()),
-        cpu_count=os.cpu_count(),
-        os=platform.platform(),
-        libc=platform.libc_ver(),
-        system=info,
-        filesystem=subprocess.check_output(
+    return {
+        "schema": 1,
+        "release_commit": None
+        if a.binary
+        else "162640c9e14e344b6a9ba2d3f30904654df8ff4f",
+        "started_utc": time.strftime("%FT%TZ", time.gmtime()),
+        "cpu_count": os.cpu_count(),
+        "os": platform.platform(),
+        "libc": platform.libc_ver(),
+        "system": info,
+        "filesystem": subprocess.check_output(
             ["df", "-T" if platform.system() == "Linux" else "-h", a.out], text=True
         ),
-        file_limit=resource.getrlimit(resource.RLIMIT_NOFILE),
-        version=subprocess.check_output([a.exe, "--version"], text=True).strip(),
-        sha256=sha(a.exe),
-        tool_sha256=sha(TOOL),
-        tooling_commit=subprocess.check_output(
+        "file_limit": resource.getrlimit(resource.RLIMIT_NOFILE),
+        "version": subprocess.check_output([a.exe, "--version"], text=True).strip(),
+        "sha256": sha(a.exe),
+        "tool_sha256": sha(TOOL),
+        "tooling_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip(),
-        options={k: str(v) for k, v in vars(a).items()},
-    )
+        "options": {k: str(v) for k, v in vars(a).items()},
+    }
+
+
+def terminate(*_):
+    raise SystemExit(1)
 
 
 def main():
@@ -168,6 +174,18 @@ def main():
     if a.model:
         a.model = str(Path(a.model).resolve())
     assert 0 < a.concurrency <= 500 and 0 < a.rate <= 1000 and a.interval >= 0.05
+    if a.scenario and a.profile not in (
+        "latency",
+        "concurrency",
+        "streaming",
+        "storage",
+        "diagnostics",
+    ):
+        parser.error(
+            "--scenario filters latency, concurrency, streaming, storage or diagnostics"
+        )
+    if not 0 <= a.seed < 2**64 or a.disk_mb < 1:
+        parser.error("use an unsigned 64-bit seed and positive disk cap")
     a.out = a.out.resolve()
     a.out.mkdir(parents=True)
     a.exe = binary(a.binary)
@@ -186,8 +204,8 @@ def main():
             ),
         ]:
             assert sha(Path(a.model) / file) == digest
-    if not a.model:
-        append(a.out / "skips.jsonl", dict(name="semantic", reason="--model absent"))
+    if not a.model and a.profile in ("detection", "resources", "latency", "full"):
+        append(a.out / "skips.jsonl", {"name": "semantic", "reason": "--model absent"})
     if a.profile == "soak":
         soak(a, {"5m": 300, "30m": 1800, "2h": 7200, "24h": 86400}[a.duration])
     if a.profile in ("quick", "full", "budgets"):
@@ -201,10 +219,18 @@ def main():
         if a.profile in ("full", action.__name__):
             action(a)
     if quick:
+        detection(a)
         soak(a, 2)
+    if a.scenario:
+        from report import read
+
+        if not any(
+            a.scenario in entry["name"] for entry in read(a.out / "fixtures.jsonl")
+        ):
+            parser.error("no matching workload")
     summarize(a.out)
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(1)))
+    signal.signal(signal.SIGTERM, terminate)
     main()

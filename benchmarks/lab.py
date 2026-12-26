@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+import validate
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "benchmarks/target/release/scram-bench"
 ARCHIVE = "a66dea1ed8568e963cf8e19cb9a825fa407401fa3b62122563c5222aadc8f1ef"
@@ -70,16 +72,16 @@ def stats(pid):
     data = dict(line.split(":", 1) for line in (p / "status").read_text().splitlines())
     fields = (p / "stat").read_text().split()
     fds = list((p / "fd").iterdir())
-    return dict(
-        cpu_s=(int(fields[13]) + int(fields[14])) / HZ,
-        rss_kib=int(data["VmRSS"].split()[0]),
-        peak_kib=int(data["VmHWM"].split()[0]),
-        threads=int(data["Threads"]),
-        fds=len(fds),
-        sockets=sum(
+    return {
+        "cpu_s": (int(fields[13]) + int(fields[14])) / HZ,
+        "rss_kib": int(data["VmRSS"].split()[0]),
+        "peak_kib": int(data["VmHWM"].split()[0]),
+        "threads": int(data["Threads"]),
+        "fds": len(fds),
+        "sockets": sum(
             os.readlink(f).startswith("socket:") for f in fds if f.is_symlink()
         ),
-    )
+    }
 
 
 def stop(p):
@@ -141,6 +143,7 @@ class Lab:
         self.proxy = self.sim = self.client = None
         self.phase = "startup"
         self.end = threading.Event()
+        self.sample_error = None
         self.offset = 0
         self.checked = self.last_id = self.settled = 0
         self.counts = collections.Counter()
@@ -153,13 +156,13 @@ class Lab:
         write(self.spec, self.fixtures)
         append(
             self.a.out / "fixtures.jsonl",
-            dict(
-                name=self.name,
-                flags=self.flags,
-                budget=self.budget,
-                sha256=sha(self.spec),
-                fixtures=self.fixtures,
-            ),
+            {
+                "name": self.name,
+                "flags": self.flags,
+                "budget": self.budget,
+                "sha256": sha(self.spec),
+                "fixtures": self.fixtures,
+            },
         )
         try:
             self.sim = subprocess.Popen([TOOL, self.spec], stdout=subprocess.PIPE)
@@ -198,8 +201,11 @@ class Lab:
         self.sample()
 
     def monitor(self):
-        while not self.end.wait(self.a.interval):
-            self.sample()
+        try:
+            while not self.end.wait(self.a.interval):
+                self.sample()
+        except (OSError, ValueError, TypeError) as error:
+            self.sample_error = error
 
     def sample(self):
         for role, p in [
@@ -235,6 +241,8 @@ class Lab:
         for p in [self.client, self.proxy, self.sim]:
             stop(p)
         self.temp.cleanup()
+        if not any(exc) and self.sample_error is not None:
+            raise self.sample_error
 
     def sql(self, query, *params):
         with contextlib.closing(
@@ -254,7 +262,6 @@ class Lab:
         rate=0,
         pattern="shared",
         offset=None,
-        refuse=False,
         warm=0,
     ):
         if (
@@ -262,17 +269,19 @@ class Lab:
             or size(self.db) > self.a.disk_mb * 1024**2
         ):
             raise RuntimeError("disk safety limit")
+        if self.sample_error is not None:
+            raise self.sample_error
         self.phase = phase
-        job = dict(
-            n=n,
-            warm=warm,
-            concurrency=c,
-            rate=rate,
-            seed=self.a.seed,
-            pattern=pattern,
-            offset=self.offset if offset is None else offset,
-            port=self.up if direct else self.port,
-        )
+        job = {
+            "n": n,
+            "warm": warm,
+            "concurrency": c,
+            "rate": rate,
+            "seed": self.a.seed,
+            "pattern": pattern,
+            "offset": self.offset if offset is None else offset,
+            "port": self.up if direct else self.port,
+        }
         before = self.count()
         self.sample()
         cpu = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -311,24 +320,7 @@ class Lab:
             name=self.name, phase=phase, direct=direct, job=job, dispatches=hits
         )
         append(self.a.out / "raw.jsonl", result)
-        assert len(rows) == n + warm
-        expected = 0
-        for row in rows:
-            blocked = not direct and (
-                refuse or pattern == "refusals" and row["i"] % 20 == 0
-            )
-            assert row["status"] == (429 if blocked else 200), (
-                self.name,
-                phase,
-                str(row)[:350],
-            )
-            if not blocked:
-                expected += 1
-                assert row["integrity"] and (direct or row["call"]), (
-                    self.name,
-                    str(row)[:350],
-                )
-        assert hits == expected, (hits, expected)
+        validate.batch(result, live=True)
         if not direct:
             self.offset += n + warm
         return rows
@@ -371,9 +363,10 @@ class Lab:
             total = 0
             for node, record in state["nodes"].items():
                 n = counts.pop((s, node), 0)
-                assert record["calls"] == n and record["usage"] == dict(
-                    input=n * inputs, output=n * outputs
-                )
+                assert record["calls"] == n and record["usage"] == {
+                    "input": n * inputs,
+                    "output": n * outputs,
+                }
                 # Node spend cache is maintained only with optional limits (state.rs).
                 if self.budget == "unlimited" or any(
                     flag.endswith("-limit") for flag in self.flags
@@ -391,13 +384,13 @@ class Lab:
         assert not counts
         append(
             self.a.out / "checks.jsonl",
-            dict(
-                name=self.name,
-                settled=cumulative,
-                sessions=len(states),
-                picos=cumulative * cost,
-                at=clock(),
-                db_bytes=size(self.db),
-                wal_bytes=size(str(self.db) + "-wal"),
-            ),
+            {
+                "name": self.name,
+                "settled": cumulative,
+                "sessions": len(states),
+                "picos": cumulative * cost,
+                "at": clock(),
+                "db_bytes": size(self.db),
+                "wal_bytes": size(str(self.db) + "-wal"),
+            },
         )

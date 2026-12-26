@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -14,8 +15,9 @@ def probe(lab, node="n0", session="s0", index=0):
     return request(lab.port, f["path"], f["request"], session, node)
 
 
-def refused(lab, node="n0"):
-    count = lab.count()
+def refused(lab, node="n0", count=None):
+    if count is None:
+        count = lab.count()
     r = probe(lab, node)
     data = json.loads(r.read())["error"]
     assert r.status == 429 and data["code"] == "agent_circuit_breaker_tripped"
@@ -45,18 +47,18 @@ def budgets(a, quick):
             lab.validate(rows)
             assert lab.count() == n
             results.append(
-                dict(
-                    concurrency=n,
-                    configured_picos=2000000,
-                    accepted=n,
-                    refused=2,
-                    inflight=inflight,
-                    final_picos=n * 2500000,
-                    overshoot_picos=n * 2500000 - 2000000,
-                    overshoot_percent=(n * 125 - 100),
-                    post_crossing_admissions=0,
-                    post_refusal_dispatches=0,
-                )
+                {
+                    "concurrency": n,
+                    "configured_picos": 2000000,
+                    "accepted": n,
+                    "refused": 2,
+                    "inflight": inflight,
+                    "final_picos": n * 2500000,
+                    "overshoot_picos": n * 2500000 - 2000000,
+                    "overshoot_percent": (n * 125 - 100),
+                    "post_crossing_admissions": 0,
+                    "post_refusal_dispatches": 0,
+                }
             )
     for scope, flags in [
         ("node", ["--node-token-limit", "12"]),
@@ -82,6 +84,66 @@ def budgets(a, quick):
             rows += lab.batch("after", 10, 2)
             lab.validate(rows, cost, inputs)
     write(a.out / "accounting.json", results)
+    replay(a)
+    fractional(a)
+    with Lab(a, "node-dollar", [fixture()], ["--node-dollar-limit", "0.000005"]) as lab:
+        rows = lab.batch("exact", 2, 1, pattern="single")
+        assert refused(lab)["scope"] == "node"
+        rows += lab.batch("sibling", 1, 1)
+        lab.validate(rows)
+
+
+def replay(a):
+    # Operator resolution is the public binary replay path. Provider replay
+    # is covered separately by tests/persistence.rs at the Rust API boundary.
+    with Lab(
+        a, "unknown", [fixture(mode="error")], ["--session-token-limit", "100"]
+    ) as lab:
+        response = probe(lab)
+        assert response.status == 503
+        response.read()
+        assert lab.sql("select id,status from calls") == [(1, "open")]
+        resolve = [
+            a.exe,
+            "resolve",
+            "--db",
+            lab.db,
+            "--session",
+            "s0",
+            "--call",
+            "1",
+            "--actual-cost",
+            "0.000007",
+        ]
+        assert "replay=false" in subprocess.check_output(resolve, text=True)
+        lab.start()
+        assert "replay=true" in subprocess.check_output(resolve, text=True)
+        error = refused(lab)
+        assert error["unknown_calls"] == 1 and error["spent_microdollars"] == 7
+        assert lab.sql("select status,actual_cost from calls") == [("resolved", "7")]
+        append(a.out / "recovery.jsonl", error)
+
+
+def fractional(a):
+    tape = fixture()
+    data = json.loads(tape["events"][0])
+    data["usage"] = {"prompt_tokens": 1, "completion_tokens": 0, "total_tokens": 1}
+    tape["events"][0] = json.dumps(data)
+    with Lab(a, "fractional", [tape], budget="0.000003") as lab:
+        rows = lab.batch("before", 10, 1)
+        lab.validate(rows, 150000, 1, 0)
+        lab.start()
+        rows += lab.batch("after", 10, 1)
+        lab.validate(rows, 150000, 1, 0)
+        assert refused(lab)["spent_microdollars"] == 3
+        inspect = subprocess.check_output(
+            [a.exe, "inspect", "--db", lab.db, "--session", "s0"], text=True
+        )
+        assert "settled=$0.000003" in inspect
+        append(
+            a.out / "recovery.jsonl",
+            {"name": "fractional", "count": len(rows), "picos": 3000000},
+        )
 
 
 def race(a, dialect):
@@ -99,7 +161,9 @@ def race(a, dialect):
             marker = "".join(f["events"]).encode().rstrip()
             assert first + r.read(len(marker) - len(first)) == marker
             if turn == 3:
-                assert refused(lab, "planner")["reason"]["ToolLoop"]["turns"] == [
+                assert refused(lab, "planner", count=turn)["reason"]["ToolLoop"][
+                    "turns"
+                ] == [
                     1,
                     2,
                     3,
@@ -109,12 +173,12 @@ def race(a, dialect):
             ]
             assert r.read() == b"\n\n"
             rows.append(
-                dict(
-                    status=200,
-                    call=int(r.headers["x-scram-call-id"]),
-                    session="s0",
-                    node="n0",
-                )
+                {
+                    "status": 200,
+                    "call": int(r.headers["x-scram-call-id"]),
+                    "session": "s0",
+                    "node": "n0",
+                }
             )
         lab.validate(rows)
         assert lab.count() == 3
@@ -147,7 +211,7 @@ def edge_cases(a, quick):
                 )
                 append(
                     a.out / "edges.jsonl",
-                    dict(name=lab.name, status=response.status, record=record),
+                    {"name": lab.name, "status": response.status, "record": record},
                 )
                 assert len(record) == lab.count() == 1
                 if mode == "missing":
@@ -167,11 +231,11 @@ def pretrip(lab):
         response = request(lab.port, f["path"], f["request"], "blocked")
         assert response.status == 200 and response.read() == f["events"][0].encode()
         rows.append(
-            dict(
-                status=200,
-                session="blocked",
-                node="n0",
-                call=int(response.headers["x-scram-call-id"]),
-            )
+            {
+                "status": 200,
+                "session": "blocked",
+                "node": "n0",
+                "call": int(response.headers["x-scram-call-id"]),
+            }
         )
     return rows
