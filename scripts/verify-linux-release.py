@@ -148,7 +148,8 @@ def main():
     os.environ["TERM"] = "xterm-256color"
     if args.samples < 1:
         parser.error("--samples must be positive")
-    samples = {key: [] for key in ("setup", "version", "frame", "mock", "markdown")}
+    samples = {key: [] for key in ("setup", "version", "frame", "mock", "markdown",
+                                    "checksum", "extract", "install")}
     original = os.environ["PATH"]
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(args.samples):
@@ -171,6 +172,18 @@ def main():
             start = time.monotonic()
             run("scram", "report", "--db", "demo.db", "--session", "demo")
             samples["markdown"].append(time.monotonic() - start)
+            # Time each step independently in a fresh directory after the full trial.
+            with tempfile.TemporaryDirectory(dir=work) as isolated:
+                steps = [
+                    ("checksum", ["sha256sum", "-c", name + ".sha256"]),
+                    ("extract", ["tar", "-xzf", name, "-C", isolated]),
+                    ("install", ["install", "-Dm755", Path(isolated) / bundle / "scram",
+                                 Path(isolated) / ".local/bin/scram"]),
+                ]
+                for key, command in steps:
+                    start = time.monotonic()
+                    run(*command)
+                    samples[key].append(time.monotonic() - start)
             if i == 0:
                 assert run(bundle / "scram", "--version").strip() == version_text
                 for cmd in (["scram"], ["scram", "serve"]):

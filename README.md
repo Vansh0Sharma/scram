@@ -146,7 +146,7 @@ Quit Scram and repeat the install steps for the desired release in a fresh direc
 
 ## Tested platforms
 
-The v0.1.2 Linux archive was cross-compiled on macOS 26.7.3 (Apple Silicon). The executable ran in Debian 12.15 x86_64 with glibc 2.36 under QEMU 9.2.4 on an ARM64 Linux VM. This coverage includes the mock dashboard, SQLite report and both SDK loopback clients. Native x86_64 hardware remains untested.
+The initial v0.1.2 Linux archive was cross-compiled on macOS 26.7.3 (Apple Silicon). The executable ran in Debian 12.15 x86_64 with glibc 2.36 under QEMU 9.2.4 on an ARM64 Linux VM. This coverage includes the mock dashboard, SQLite report and both SDK loopback clients. The Linux distribution workflow separately builds and tests the PR head on a GitHub-hosted x86_64 runner using Debian 12 containers. See the release notes for the selected build and its verification results.
 
 ## Rebuild the Linux archive
 

@@ -105,7 +105,7 @@ def fake(stack, path, make_payloads, gate=None):
     return server
 
 
-def run(binary, work):
+def run(binary, work, missing_model=False):
     work.mkdir(parents=True, exist_ok=True)
     db, routes = work / "sdk.sqlite", work / "routes.toml"
     if db.exists() or routes.exists():
@@ -118,8 +118,9 @@ def run(binary, work):
         config = (ROOT / "examples/routes.toml").read_text()
         routes.write_text(config.replace(":9001", f":{chat.server_port}")
                           .replace(":9002", f":{msgs.server_port}"))
+        options = ["--semantic-model", work / "missing-model"] if missing_model else []
         proc = stack.enter_context(subprocess.Popen(
-            [binary, "serve", "--budget", "0.000500", "--port", "0", "--routes", routes, "--db", db, "--headless"],
+            [binary, "serve", *options, "--budget", "0.000500", "--port", "0", "--routes", routes, "--db", db, "--headless"],
             env={**os.environ, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"},
             stdout=subprocess.PIPE, text=True))
         stack.callback(proc.terminate)
@@ -258,5 +259,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--missing-model", action="store_true")
     args = parser.parse_args()
-    run(args.binary.resolve(), args.work_dir.resolve())
+    run(args.binary.resolve(), args.work_dir.resolve(), args.missing_model)
