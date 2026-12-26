@@ -22,41 +22,57 @@ def soak(a, seconds):
         a, "mixed-" + str(seconds), mixed() + [fixture(slot=4, tools=1, mode="json")]
     ) as lab:
         rows = pretrip(lab)
+        total = seconds * a.rate
         start = clock()
-        while clock() - start < seconds:
-            n = min(100, max(1, int((seconds - clock() + 0.1) * a.rate)))
-            due = start + (len(rows) - 3) / a.rate
-            if due > clock():
-                time.sleep(due - clock())
+        for offset in range(0, total, 100):
+            due = start + offset / a.rate
+            time.sleep(max(0, due - clock()))
+            lag = clock() - due
+            if lag > max(2, 100 / a.rate):
+                raise RuntimeError("soak cannot sustain scheduled rate")
             batch = lab.batch(
-                "steady", n, a.concurrency, rate=a.rate, pattern="refusals"
+                "steady",
+                min(100, total - offset),
+                a.concurrency,
+                rate=a.rate,
+                pattern="refusals",
             )
-            rows.extend(batch)
-            lab.validate(rows)
+            rows.extend(
+                {key: r[key] for key in ["call", "session", "node", "status"]}
+                for r in batch
+            )
+            lab.validate(rows, incremental=True)
             append(
                 a.out / "stability.jsonl",
                 dict(
                     at=clock() - start,
+                    batch_lag_s=lag,
                     completed=sum(r["status"] == 200 for r in batch),
                     refused=sum(r["status"] == 429 for r in batch),
                     dispatches=lab.count(),
                 ),
             )
+        time.sleep(max(0, start + seconds - clock()))
+        elapsed = clock() - start
         lab.phase = "cooldown"
         time.sleep(min(seconds, 5))
         lab.sample()
         lab.validate(rows)
+        settled = sum(r["status"] == 200 for r in rows)
+        assert len(rows) == total + 3 and lab.count() == settled
+        assert len(rows) - settled == (total + 19) // 20
         write(
             a.out / "stability.json",
             dict(
                 duration_s=seconds,
+                actual_s=elapsed,
                 seed_calls=3,
-                settled=sum(r["status"] == 200 for r in rows),
-                refusals=sum(r["status"] == 429 for r in rows),
+                scheduled=total,
+                settled=settled,
+                refusals=len(rows) - settled,
                 upstream=lab.count(),
             ),
         )
-        assert lab.count() == sum(r["status"] == 200 for r in rows)
 
 
 def environment(a):

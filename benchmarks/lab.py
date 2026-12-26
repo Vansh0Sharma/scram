@@ -142,6 +142,8 @@ class Lab:
         self.phase = "startup"
         self.end = threading.Event()
         self.offset = 0
+        self.checked = self.last_id = self.settled = 0
+        self.counts = collections.Counter()
 
     def __enter__(self):
         self.temp = tempfile.TemporaryDirectory(dir=self.a.out)
@@ -316,15 +318,21 @@ class Lab:
             self.offset += n + warm
         return rows
 
-    def validate(self, rows, cost=2500000, inputs=10, outputs=2):
+    def validate(self, rows, cost=2500000, inputs=10, outputs=2, incremental=False):
         # Independently sum fixture rates (10 * 150000 + 2 * 500000 picos).
+        final_n = len(rows)
+        if incremental:
+            rows = rows[self.checked :]
         accepted = {
             r["call"]: (r["session"], r["node"]) for r in rows if r["status"] == 200
         }
         assert len(accepted) == sum(r["status"] == 200 for r in rows)
-        result = self.sql("""SELECT id,session,status,json_extract(admission,'$.node'),
+        result = self.sql(
+            """SELECT id,session,status,json_extract(admission,'$.node'),
             json_extract(admission,'$.http.input'),output_tokens,json_extract(admission,'$.http.cost_picodollars')
-            FROM calls""")
+            FROM calls WHERE id > ?""",
+            self.last_id if incremental else 0,
+        )
         assert len(result) == len(accepted), (self.name, len(result), len(accepted))
         for key, s, status, node, inp, out, picos in result:
             assert accepted[key] == (s, node) and (status, inp, out, picos) == (
@@ -334,6 +342,13 @@ class Lab:
                 cost,
             ), (key, s, node, status, inp, out, picos)
         counts = collections.Counter(accepted.values())
+        if incremental:
+            self.counts.update(counts)
+            self.checked = final_n
+            self.settled += len(result)
+            self.last_id = max(accepted, default=self.last_id)
+            counts = self.counts.copy()
+        cumulative = self.settled if incremental else len(result)
         states = self.sql("select id,state from sessions")
         for s, raw in states:
             state = json.loads(raw)
@@ -363,9 +378,9 @@ class Lab:
             self.a.out / "checks.jsonl",
             dict(
                 name=self.name,
-                settled=len(result),
+                settled=cumulative,
                 sessions=len(states),
-                picos=len(result) * cost,
+                picos=cumulative * cost,
                 at=clock(),
                 db_bytes=size(self.db),
                 wal_bytes=size(str(self.db) + "-wal"),
