@@ -119,7 +119,7 @@ def run(binary, work):
         routes.write_text(config.replace(":9001", f":{chat.server_port}")
                           .replace(":9002", f":{msgs.server_port}"))
         proc = stack.enter_context(subprocess.Popen(
-            [binary, "serve", "--port", "0", "--routes", routes, "--db", db, "--headless"],
+            [binary, "serve", "--budget", "0.000500", "--port", "0", "--routes", routes, "--db", db, "--headless"],
             env={**os.environ, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"},
             stdout=subprocess.PIPE, text=True))
         stack.callback(proc.terminate)
@@ -232,6 +232,25 @@ def run(binary, work):
         assert call["pricing"]["requested_model"] == model and call["pricing"]["origin"] == "catalog"
         assert (call["input_tokens"], call["output_tokens"], call["cost_picodollars"]) == (10, 2, 7_200_000)
         print(f"catalog {model} input=10 output=2 cost_picodollars={call['cost_picodollars']}")
+        # Two calls per node stay below the repeat threshold. Together they
+        # settle 560 microdollars across providers against a 500 microdollar cap.
+        shared = {"X-Agent-Session": "sdk-shared-budget"}
+        chat_client = researcher.with_options(default_headers=shared)
+        msg_client = planner.with_options(default_headers=shared, max_retries=0)
+        for _ in range(2):
+            chat_client.chat.completions.create(**CHAT_ARGS)
+            msg_client.messages.create(**MSG_ARGS)
+        before = (chat.requests, msgs.requests)
+        try:
+            msg_client.messages.create(**MSG_ARGS)
+        except anthropic.RateLimitError as exc:
+            error = exc.response.json()["error"]
+            assert (exc.status_code, error["scope"], error["limit"], error["observed"]) == (
+                429, "session", 500, 560)
+        else:
+            raise AssertionError("shared session budget was not enforced")
+        assert before == (chat.requests, msgs.requests)
+        print("Shared session budget: 560/500 microdollars, HTTP 429, zero dispatches")
         print(f"Database: {db}")
 
 

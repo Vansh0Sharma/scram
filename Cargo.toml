@@ -8,6 +8,7 @@ description = "Local budget and loop circuit breaker for multi-agent LLM workflo
 include = [
     "/Cargo.lock", "/Cargo.toml", "/LICENSE", "/src/**/*.rs", "/tests/**/*.rs",
     "/examples/prices.toml", "/examples/routes.toml",
+    "/scripts/verify-linux-release.py", "/CHANGELOG.md",
     "/scripts/package-linux-x86_64.py", "/packaging/INSTALL-linux.md",
     "/scripts/check-sdks.py", "/scripts/prepare-semantic-model.sh",
     "/README.md", "/SDK-QUICKSTART.md", "/PRICING.md", "/SEMANTIC.md",

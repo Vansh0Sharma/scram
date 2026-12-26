@@ -236,9 +236,10 @@ fn run() -> Result<(), Error> {
     }
     let path = path.ok_or("--db is required")?;
     if command == "serve" {
-        let routes = scram::proxy::config::Routes::parse(&std::fs::read_to_string(
-            routes.ok_or("--routes is required")?,
-        )?)?;
+        let routes_path = routes.ok_or("--routes is required")?;
+        let config = std::fs::read_to_string(&routes_path)
+            .map_err(|err| format!("cannot read routes file {routes_path}: {err}"))?;
+        let routes = scram::proxy::config::Routes::parse(&config)?;
         let db = Database::open(&path)?;
         let db = if let Some(model) = semantic_model {
             enable_semantics(db, model, semantic, false)?.0

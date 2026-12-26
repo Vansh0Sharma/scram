@@ -1,0 +1,45 @@
+name: Linux distribution check
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check and package on Debian 12
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work -e CARGO_BUILD_JOBS=2 \
+            rust:1.99-bookworm bash -euc '
+              git config --global --add safe.directory /work
+              rustup component add rustfmt clippy
+              cargo fmt --check
+              cargo clippy --locked --all-targets -- -D warnings
+              cargo test --locked
+              python3 scripts/package-linux-x86_64.py --source
+              cd target/distribution/v*
+              sha256sum -c ./*.sha256
+            '
+      - name: Exercise the archive as an offline user
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux"
+          cp target/distribution/v*/*.tar.gz* "$RUNNER_TEMP/linux/"
+          docker run --rm -i --network none --user 65534:65534 \
+            -v "$RUNNER_TEMP/linux:/assets:ro" python:3.13-slim-bookworm \
+            sh -ec 'python - /assets/*.tar.gz' < scripts/verify-linux-release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scram-linux-and-source
+          path: target/distribution/v*/*
+          if-no-files-found: error
+          retention-days: 7

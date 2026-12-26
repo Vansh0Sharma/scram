@@ -38,3 +38,18 @@ fn conflicting_display_flags_are_rejected_and_headless_matches_default() {
     assert!(plain.status.success() && headless.status.success());
     assert_eq!(plain.stdout, headless.stdout);
 }
+
+#[test]
+fn missing_routes_identifies_the_file_before_database_creation() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_scram"))
+        .current_dir(dir.path())
+        .args(["serve", "--routes", "absent.toml", "--db", "proxy.db"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("cannot read routes file absent.toml")
+    );
+    assert!(!dir.path().join("proxy.db").exists());
+}
