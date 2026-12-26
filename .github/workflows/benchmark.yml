@@ -4,7 +4,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [quick, latency, streaming, concurrency, budgets, storage, resources, detection, soak, full]
+        options: [quick, latency, streaming, concurrency, budgets, storage, resources, detection, diagnostics, soak, full]
         default: quick
   pull_request:
     paths: ['benchmarks/**', 'scripts/run-benchmarks.sh', '.github/workflows/benchmark.yml']
@@ -14,11 +14,11 @@ permissions:
   contents: read
 jobs:
   measure:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[stability]') || contains(github.event.head_commit.message, '[matrix]')
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[stability]') || contains(github.event.head_commit.message, '[matrix]') || contains(github.event.head_commit.message, '[diagnostics]')
     strategy:
       fail-fast: false
       matrix:
-        task: ${{ fromJSON(contains(github.event.head_commit.message, '[matrix]') && '["latency","streaming","concurrency","resources","budgets","storage","detection"]' || github.event_name == 'push' && '["5m","30m"]' || '["manual"]') }}
+        task: ${{ fromJSON(contains(github.event.head_commit.message, '[diagnostics]') && '["diagnostics"]' || contains(github.event.head_commit.message, '[matrix]') && '["latency","streaming","concurrency","resources","budgets","storage","detection"]' || github.event_name == 'push' && '["5m","30m"]' || '["manual"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 48
     steps:

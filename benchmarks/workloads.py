@@ -344,3 +344,21 @@ def storage(a):
                             measure["concurrent_report_ms"] = reader.result()
                 lab.validate(rows)
                 append(a.out / "storage.jsonl", measure)
+
+
+def diagnostics(a):
+    """Change only the simulator socket option in the matched transport control."""
+    for dialect in ["openai", "anthropic"]:
+        for nodelay in (False, True):
+            tape = fixture(dialect, deltas=50)
+            tape.update(trace=True, nodelay=nodelay)
+            compare(
+                a, f"trace-{dialect}-nodelay-{int(nodelay)}", [tape], 10, 500, trials=2
+            )
+    # Longer direct-only trials distinguish a harness plateau from proxy capacity.
+    for c in (1, 5, 10, 25, 50, 100):
+        if c > a.max_concurrency or not selected(a, f"control-{c}"):
+            continue
+        with Lab(a, f"control-{c}", [fixture()]) as lab:
+            lab.batch("control", 15000, c, direct=True, warm=c)
+            assert not lab.sql("select id from calls")

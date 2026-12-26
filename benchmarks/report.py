@@ -76,6 +76,12 @@ def metrics(rows):
         ttft_us=distribution(d[0] for d in marks),
         last_us=distribution(d[-1] for d in marks),
         inter_us=distribution(b - a for d in marks for a, b in zip(d, d[1:])),
+        first_gap_us=distribution(
+            r["first_gap_us"] for r in rows if "first_gap_us" in r
+        ),
+        marker_gap_us=distribution(
+            r["marker_gap_us"] for r in rows if "marker_gap_us" in r
+        ),
         terminal_gap_us=distribution(
             r["marker_us"] - r["deltas_us"][-1] for r in rows if r["deltas_us"]
         ),
@@ -184,7 +190,7 @@ def summarize(out):
         )
     comparisons = []
     for row in summary:
-        if row["path"] == "direct":
+        if row["path"] == "direct" and not row["name"].startswith("control-"):
             proxy = next(
                 r for r in summary if r["name"] == row["name"] and r["path"] == "proxy"
             )
@@ -228,7 +234,9 @@ def summarize(out):
         if rows:
             table(out / (name + ".csv"), rows)
     checks = list(read(out / "checks.jsonl"))
-    assert checks
+    assert checks or (
+        summary and all(r["name"].startswith("control-") for r in summary)
+    )
     write(
         out / "summary.json",
         dict(

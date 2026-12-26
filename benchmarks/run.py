@@ -14,7 +14,7 @@ from evaluate import detection
 from fixtures import fixture, mixed
 from lab import ROOT, TOOL, Lab, append, binary, clock, sha, write
 from report import summarize
-from workloads import concurrency, latency, resources, storage, streaming
+from workloads import concurrency, diagnostics, latency, resources, storage, streaming
 
 
 def soak(a, seconds):
@@ -128,6 +128,7 @@ def main():
             "budgets",
             "storage",
             "detection",
+            "diagnostics",
             "full",
         ],
     )
@@ -196,7 +197,7 @@ def main():
         streaming(a, quick)
     if a.profile in ("quick", "full", "latency"):
         latency(a, quick)
-    for action in (concurrency, resources, storage, detection):
+    for action in (concurrency, resources, storage, detection, diagnostics):
         if a.profile in ("full", action.__name__):
             action(a)
     if quick:

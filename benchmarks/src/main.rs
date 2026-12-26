@@ -1,10 +1,11 @@
 //! Two loopback-only processes sharing immutable wire fixtures.
 use axum::{
-    Router,
+    Json, Router,
     body::{Body, Bytes},
     extract::State,
     response::Response,
     routing::{get, post},
+    serve::ListenerExt,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,17 +33,37 @@ struct Fixture {
     barrier: usize,
     status: u16,
     gate: bool,
+    #[serde(default)]
+    trace: bool,
+    #[serde(default)]
+    nodelay: bool,
 }
 struct Server {
     fixtures: Vec<Fixture>,
     calls: AtomicUsize,
     released: AtomicUsize,
+    traces: std::sync::Mutex<Vec<Value>>,
+}
+// Both processes share the host CLOCK_MONOTONIC epoch. Instant itself
+// deliberately does not expose an epoch for interprocess comparisons.
+fn monotonic_us() -> u64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: clock_gettime writes a valid timespec to this exclusive pointer.
+    assert_eq!(
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) },
+        0
+    );
+    t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1000
 }
 async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
     let request: Value = serde_json::from_slice(&body).unwrap();
     let id = request["messages"][0]["content"].as_str().unwrap();
     let slot: usize = id[..4].parse().unwrap();
     let f = &s.fixtures[slot];
+    let trace_id = f.trace.then(|| id[4..22].to_owned());
     let number = s.calls.fetch_add(1, SeqCst) + 1;
     let start = Instant::now();
     while s.calls.load(SeqCst) < f.barrier
@@ -69,6 +90,7 @@ async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
     tokio::spawn(async move {
         let f = &s.fixtures[slot];
         let mut delta = 0;
+        let mut emissions = Vec::new();
         for (i, event) in f.events.iter().enumerate() {
             if f.content.get(delta) == Some(&i) {
                 let wait = if delta == 0 { f.first } else { f.cadence };
@@ -83,6 +105,15 @@ async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
                         return;
                     }
                     sleep(Duration::from_millis(1)).await;
+                }
+            }
+            if f.trace {
+                emissions.push(monotonic_us());
+                if i + 1 == f.events.len() {
+                    s.traces
+                        .lock()
+                        .unwrap()
+                        .push(json!({"tag":trace_id,"events_us":emissions}));
                 }
             }
             for part in event.as_bytes().chunks(f.fragment.max(1)) {
@@ -107,10 +138,12 @@ async fn reply(State(s): State<Arc<Server>>, body: Bytes) -> Response {
 }
 
 async fn serve(fixtures: Vec<Fixture>) {
+    let nodelay = fixtures[0].nodelay;
     let s = Arc::new(Server {
         fixtures,
         calls: 0.into(),
         released: 0.into(),
+        traces: Default::default(),
     });
     let app = Router::new()
         .route("/v1/messages", post(reply))
@@ -126,9 +159,20 @@ async fn serve(fixtures: Vec<Fixture>) {
                 "ok"
             }),
         )
+        .route(
+            "/traces",
+            get(async |State(s): State<Arc<Server>>| {
+                Json(std::mem::take(&mut *s.traces.lock().unwrap()))
+            }),
+        )
         .with_state(s);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("{}", listener.local_addr().unwrap().port());
+    let listener = listener.tap_io(move |socket| {
+        if nodelay {
+            socket.set_nodelay(true).unwrap();
+        }
+    });
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -197,6 +241,7 @@ impl Load {
             sleep_until(due.into()).await;
         }
         let start = Instant::now();
+        let epoch = f.trace.then(monotonic_us);
         let mut r = req.send().await?;
         let headers = us(start.elapsed());
         let status = r.status().as_u16();
@@ -237,7 +282,7 @@ impl Load {
                 .eq(f.events.iter().flat_map(|v| v.bytes()))
         };
         Ok(
-            json!({"i":k,"session":session,"node":node,"stream":f.stream,"status":status,"call":call,
+            json!({"epoch_us":epoch,"i":k,"session":session,"node":node,"stream":f.stream,"status":status,"call":call,
       "start_us":us(start-self.start),"queue_us":us(start-due),"latency_us":us(done-due),"service_us":us(done-start),
       "headers_us":headers,"body_us":first,"deltas_us":marks,"marker_us":terminal,"integrity":ok,
       "bytes":got.len(),"request_bytes":f.request.len()}),

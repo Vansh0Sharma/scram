@@ -291,6 +291,21 @@ class Lab:
         )
         self.last_rps = n * 1e6 / result["elapsed_us"]
         rows = result["warmup"] + result["rows"]
+        if self.fixtures[0].get("trace"):
+            trace = json.loads(request(self.up, "/traces").read())
+            emitted = {t["tag"]: t["events_us"] for t in trace}
+            assert len(emitted) == len(rows) == len(trace)
+            for r in rows:
+                r["emission_us"] = emitted[f"ID{r['i'] ^ self.a.seed:016x}"]
+                r["first_gap_us"] = (
+                    r["epoch_us"]
+                    + r["deltas_us"][0]
+                    - r["emission_us"][self.fixtures[0]["content"][0]]
+                )
+                r["marker_gap_us"] = (
+                    r["epoch_us"] + r["marker_us"] - r["emission_us"][-1]
+                )
+                assert min(r["first_gap_us"], r["marker_gap_us"]) >= 0
         hits = self.count() - before
         result.update(
             name=self.name, phase=phase, direct=direct, job=job, dispatches=hits
