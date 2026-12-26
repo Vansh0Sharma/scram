@@ -2,16 +2,26 @@
 
 Scram shows which agent calls completed, which turn tripped a breaker, and why the next request was blocked. It runs locally and supports streaming OpenAI Chat Completions and Anthropic Messages.
 
-## 1. Install from source
+## 1. Install Scram
 
-Install a Rust toolchain with Cargo and a system linker. Download `scram-0.1.1.crate` and `scram-0.1.1.crate.sha256` from the [Scram v0.1.1 GitHub Release](https://github.com/Vansh0Sharma/scram/releases/tag/v0.1.1). In the directory containing both files, verify the checksum and extract the source:
+### Linux x86_64
+
+Download `scram-0.1.2-linux-x86_64.tar.gz` and its matching `.sha256` from the [v0.1.2 release](https://github.com/Vansh0Sharma/scram/releases/tag/v0.1.2). Open a terminal in the directory containing both files. This installs Scram for your user and starts the demo.
 
 ```sh
-shasum -a 256 -c scram-0.1.1.crate.sha256 && tar -xzf scram-0.1.1.crate
-cd scram-0.1.1
+sha256sum -c scram-0.1.2-linux-x86_64.tar.gz.sha256 &&
+  tar -xzf scram-0.1.2-linux-x86_64.tar.gz &&
+  install -Dm755 scram-0.1.2-linux-x86_64/scram "$HOME/.local/bin/scram" &&
+  export PATH="$HOME/.local/bin:$PATH" &&
+  scram --version &&
+  scram --mock --tui
 ```
 
-From the extracted directory or a source checkout, install Scram:
+Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile for future terminals.
+
+### Build from source on other platforms
+
+Install Rust, Cargo and a system linker. In the repository checkout or extracted source directory containing `Cargo.toml`, run
 
 ```sh
 cargo install --path . --root "$HOME/.local" --locked
@@ -106,4 +116,15 @@ Semantic warnings are optional. To enable them, explicitly prepare the model ass
 
 ## Tested platforms
 
-The v0.1.1 binary was exercised on macOS 26.7.3 on Apple Silicon. The earlier v0.1.0 source-package rehearsal also exercised Debian 12.15 x86_64 under QEMU.
+The v0.1.2 Linux archive was cross-compiled on macOS 26.7.3 (Apple Silicon). The executable ran in Debian 12.15 x86_64 with glibc 2.36 under QEMU 9.2.4 on an ARM64 Linux VM. This coverage includes the mock dashboard, SQLite report and both SDK loopback clients. Native x86_64 hardware remains untested.
+
+## Rebuild the Linux archive
+
+From the repository root, use Python 3.11+ and the Rust toolchain. On native Debian 12 x86_64 run `python3 scripts/package-linux-x86_64.py`. To reproduce the Apple Silicon cross-build, put Zig 0.14.1 and cargo-zigbuild 0.25.1 on PATH, then run
+
+```sh
+rustup target add x86_64-unknown-linux-gnu
+python3 scripts/package-linux-x86_64.py --zig
+```
+
+Both paths use the locked dependencies and write the archive and checksum to `target/distribution/`.
