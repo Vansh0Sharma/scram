@@ -22,6 +22,10 @@ def refused(lab, node="n0", count=None):
     data = json.loads(r.read())["error"]
     assert r.status == 429 and data["code"] == "agent_circuit_breaker_tripped"
     assert count == lab.count()
+    if getattr(lab.a, "reliability", False):
+        append(
+            lab.a.out / "refusals.jsonl", {"scenario": lab.name, "code": data["code"]}
+        )
     return data
 
 
@@ -206,6 +210,10 @@ def edge_cases(a, quick):
                     assert response.status == 503
                 else:
                     assert b"[DONE]" not in raw and b"message_stop" not in raw
+                if mode == "stall":
+                    assert lab.sql(
+                        "select json_extract(admission,'$.http.unresolved_reason') from calls"
+                    ) == [("upstream SSE idle timeout",)]
                 record = lab.sql(
                     "select status,json_extract(admission,'$.http.source'),output_tokens from calls"
                 )

@@ -110,8 +110,8 @@ def transport(a):
             )
 
 
-def capacity(a):
-    for rate in (1, 5, 10, 25, 50, 100, 0):
+def capacity(a, rates=(1, 5, 10, 25, 50, 100, 0)):
+    for rate in rates:
         n = rate * 10 if rate else 300
         text = (
             "Review the latest test results."

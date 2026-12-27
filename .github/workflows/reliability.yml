@@ -1,0 +1,61 @@
+name: Candidate reliability
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [smoke, 30m, 120m, campaign]
+        default: smoke
+        required: true
+  # A new workflow cannot receive workflow_dispatch until it is on the default branch.
+  pull_request:
+    branches: [performance/v0.1.3-optimizations]
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  reliability:
+    if: >-
+      github.event.repository.private == false &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'reliability/v0.1.3-validation'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 205
+    env:
+      PROFILE: ${{ inputs.profile || 'campaign' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Build local candidate and prepare pinned MiniLM once
+        run: |
+          test "$(uname -m)" = x86_64
+          git rev-parse HEAD
+          rustc -Vv
+          python3 -B -m unittest discover benchmarks
+          make tools
+          timeout 180 scripts/prepare-semantic-model.sh "$RUNNER_TEMP/model"
+          echo "MODEL=$RUNNER_TEMP/model" >> "$GITHUB_ENV"
+      - name: Smoke or stability
+        if: env.PROFILE != '120m'
+        run: |
+          ulimit -n 4096
+          duration="$PROFILE"
+          if [[ "$duration" == campaign ]]; then duration=30m; fi
+          timeout -k 30s 40m make reliability PROFILE="$duration" OUT="target/reliability/$duration"
+      - name: Extended validation
+        if: success() && (env.PROFILE == 'campaign' || env.PROFILE == '120m')
+        run: |
+          ulimit -n 4096
+          timeout -k 30s 135m make reliability PROFILE=120m OUT=target/reliability/120m
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: reliability-${{ env.PROFILE }}
+          path: |
+            target/reliability/*/*.json
+            target/reliability/*/*.jsonl
+          retention-days: 7
+          if-no-files-found: warn
