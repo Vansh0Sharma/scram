@@ -113,3 +113,43 @@ The last command also works on a directory containing the unpacked `pair-*` work
 Only the extra diagnostic passes set `SCRAM_PROFILE=1`. This emits numeric call IDs and timings to stderr, synchronously, so redirect it to a fast private file and keep it off for representative timings. Durations are microseconds, depths are counts, and settlement and semantic milestones are Unix microseconds. T0 is the middleware start used as the origin of T1–T7 and T10–T11. T9 and T12 use the client start. T8 is unavailable. `SCRAM_BENCH_DOWNSTREAM_NAGLE` and `SCRAM_BENCH_UPSTREAM_NAGLE` disable TCP_NODELAY on the named side when set. Leave both unset for ordinary runs.
 
 Capacity sends ten seconds of unique numbered short texts per rate across ten session/node pairs, then tests the original 300-request burst with 10 warm-ups in a fresh process. A separate three-call warning fences the FIFO after two seconds of grace. Fail if the fence never appears. The fence is charged and reconciled separately from the eligible population. The candidate records actual completed IDs through final settlement and after drain. The original binary exposes durable skips only, so post-fence completion is inferred for valid inputs. Per-stage timing summaries include fence work. Queue occupancy reconstructed from offer and dequeue timestamps is approximate. The candidate cache holds only the last successful input digest and unnormalized vector per retained node, and resets with that history. No additional text is retained.
+
+## Reliability
+
+Run `make reliability` for a smoke test, `make reliability PROFILE=30m` for
+stability, or `make reliability PROFILE=120m` for extended validation. Prepare
+the pinned model once as described in [SEMANTIC.md](../SEMANTIC.md). Set
+`MODEL=/path/to/model` for an existing copy. Local runs never fetch weights.
+Use a fresh `OUT` directory. The default is under `target/reliability/`.
+
+Each profile runs the same disposable loopback checks. The duration selects
+the mixed-load window (10 seconds for smoke), excluding setup and fault probes.
+The driver offers 50 requests/s in steady batches with up to ten clients,
+75 ms simulated upstream delay, and both dialects in JSON and SSE. Every
+sixth batch starting with the first is a 120-request closed-loop burst with
+two seconds of recovery. The pre-tripped session accounts for every twentieth
+request. Each batch checks wire integrity, upstream dispatch count and ledger
+totals. Separate checks cover overlapping admissions, fractional charges,
+restart and replay, gated terminal races, idle timeouts, a dropped client and
+SIGKILL with one durable settlement and one unresolved call. This simulates
+process loss, not disk failure. Semantic probes reuse the 100/s unique inputs
+and repeated-text burst with a FIFO fence. Queue-full skips are expected and
+reported. Unexpected mismatches stop the run.
+
+`summary.json` and the Actions summary report mixed-window attempts, refusals,
+throughput including cooldown between batches, latency and scheduling lag in
+microseconds. Probe refusals and expected fault outcomes are separate. Linux
+resource arrays use start, peak and end samples for the sustained proxy.
+Semantic queue estimates and observed SQLite queue peaks come from separate
+instrumented pressure probes. Missing metrics on non-Linux systems remain
+unavailable. Failure counts are fail-fast. A null discrepancy count means
+reconciliation could not finish. Inspect JSONL evidence locally or download
+the seven-day Actions artifact. No databases or model files are uploaded.
+
+The [workflow](../.github/workflows/reliability.yml) runs the campaign on
+opening the same-repository reliability PR against the optimization branch.
+Once present on the default branch, use Actions → Candidate reliability →
+Run workflow and choose smoke, 30m, 120m or campaign. Campaign runs 30m
+first and starts 120m only after success. Both reuse one standard public
+Linux runner, build and verified model. A failed run can be retried from
+its Actions page without another push.

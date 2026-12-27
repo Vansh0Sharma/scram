@@ -18,6 +18,13 @@ permissions:
 
 jobs:
   measure:
+    # Opening the harness-only draft runs candidate reliability instead.
+    # Subsequent pushes and all other PRs keep their regular checks.
+    if: >-
+      github.event.action != 'opened' || !github.event.pull_request.draft ||
+      github.base_ref != 'performance/v0.1.3-optimizations' ||
+      github.head_ref != 'reliability/v0.1.3-validation' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 48 }}
     env:
