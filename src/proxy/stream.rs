@@ -2,6 +2,7 @@
 //! suffix of a possible terminal event is fenced behind the SQLite commit.
 use super::{config::Dialect, copy_header, turn::Turn};
 use crate::database::Database;
+use crate::profile;
 use axum::{
     body::{Body, Bytes},
     http::{HeaderMap, HeaderValue},
@@ -119,28 +120,28 @@ impl StreamCall {
         let session = self.session.clone();
         let id = self.id;
         let estimate = self.estimate;
-        tokio::task::spawn_blocking(move || {
-            let mut m = turn.metrics;
-            let input = m.reported_input.or(estimate);
-            let output = turn.final_output.or_else(|| {
-                if turn.output_has_media {
-                    None
-                } else {
-                    m.output_bytes_observed.div_ceil(4).try_into().ok()
-                }
-            });
-            if let (None, Some(input), Some(output)) = (why, input, output) {
-                let source = match (m.reported_input, turn.final_output) {
-                    (Some(_), Some(_)) => "provider-reported",
-                    (Some(_), None) => "reported-input/estimated-output",
-                    (None, Some(_)) => "estimated-input/reported-output",
-                    _ => "locally-estimated",
-                };
-                if m.duration_us > 0 {
-                    m.output_tokens_per_second =
-                        Some(f64::from(output) * 1_000_000.0 / m.duration_us as f64);
-                }
-                db.finish_response(
+        let mut m = turn.metrics;
+        let input = m.reported_input.or(estimate);
+        let output = turn.final_output.or_else(|| {
+            if turn.output_has_media {
+                None
+            } else {
+                m.output_bytes_observed.div_ceil(4).try_into().ok()
+            }
+        });
+        if let (None, Some(input), Some(output)) = (why, input, output) {
+            let source = match (m.reported_input, turn.final_output) {
+                (Some(_), Some(_)) => "provider-reported",
+                (Some(_), None) => "reported-input/estimated-output",
+                (None, Some(_)) => "estimated-input/reported-output",
+                _ => "locally-estimated",
+            };
+            if m.duration_us > 0 {
+                m.output_tokens_per_second =
+                    Some(f64::from(output) * 1_000_000.0 / m.duration_us as f64);
+            }
+            return db
+                .finish_response(
                     &session,
                     id,
                     Some((input, source, None)),
@@ -153,17 +154,18 @@ impl StreamCall {
                         success: true,
                         origins: turn.origins,
                     },
-                )?;
-            } else {
-                db.interrupt_stream(
-                    &session,
-                    id,
-                    why.unwrap_or("stream usage cannot be estimated"),
-                    m,
-                    turn.completed,
-                )?;
-            }
-            Ok::<_, crate::database::Error>(())
+                )
+                .await
+                .is_ok();
+        }
+        tokio::task::spawn_blocking(move || {
+            db.interrupt_stream(
+                &session,
+                id,
+                why.unwrap_or("stream usage cannot be estimated"),
+                m,
+                turn.completed,
+            )
         })
         .await
         .is_ok_and(|r| r.is_ok())
@@ -183,10 +185,16 @@ impl StreamCall {
         headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
         let status = upstream.status();
         let (tx, rx) = mpsc::channel(QUEUE_FRAMES);
-        let body = stream::unfold(Some(rx), |rx| async move {
-            let mut rx = rx?;
+        let (id, start) = (self.id, self.start);
+        let body = stream::unfold(Some((rx, true)), move |rx| async move {
+            let (mut rx, first) = rx?;
             match rx.recv().await {
-                Some(Some(bytes)) => Some((Ok(bytes), Some(rx))),
+                Some(Some(bytes)) => {
+                    if first {
+                        profile::mark("T7", id, start);
+                    }
+                    Some((Ok(bytes), Some((rx, false))))
+                }
                 Some(None) => None,
                 None => Some((Err(io::Error::other("interrupted SSE stream")), None)),
             }
@@ -205,6 +213,8 @@ impl StreamCall {
         initial.origins = self
             .retries
             .then(|| crate::retry::Origins::new(self.dialect));
+        let mut first = true;
+        let mut content = true;
         let encoded = upstream
             .headers()
             .get("content-encoding")
@@ -233,6 +243,10 @@ impl StreamCall {
                 Err(_) => break Some("upstream SSE idle timeout"),
                 Ok(Err(_)) => break Some("upstream SSE transport failure or deadline"),
             };
+            if first {
+                profile::mark("T5", self.id, self.start);
+                first = false;
+            }
             for mut part in bytes.chunks(FRAME_BYTES) {
                 while !part.is_empty() {
                     let Some(active) = turn.as_mut() else {
@@ -240,6 +254,10 @@ impl StreamCall {
                         break;
                     };
                     let (n, action) = parser.scan(active, part);
+                    if content && let Some(us) = active.metrics.ttft_us {
+                        profile::sample("T6", self.id, us.into());
+                        content = false;
+                    }
                     let (span, rest) = part.split_at(n);
                     part = rest;
                     match action {
@@ -255,6 +273,7 @@ impl StreamCall {
                             held.clear();
                         }
                         Action::Terminal | Action::Failed(_) => {
+                            profile::mark("T10", self.id, self.start);
                             let why = if let Action::Failed(why) = action {
                                 Some(why)
                             } else {
@@ -269,6 +288,7 @@ impl StreamCall {
                             if !self.commit(turn.take().unwrap(), why).await {
                                 return;
                             }
+                            profile::mark("T11", self.id, self.start);
                             sink.bytes(&held).await;
                             held.clear();
                         }

@@ -183,3 +183,55 @@ fn queue_overload_breaks_only_the_affected_chain() {
     assert_eq!(report.matches("semantic_warning=").count(), 1);
     assert!(report.contains(r#""node":"n31""#));
 }
+
+#[test]
+fn identical_embeddings_are_reused_only_inside_an_unbroken_node_history() {
+    struct Count(mpsc::Sender<()>);
+    impl Embedder for Count {
+        fn deterministic(&self) -> bool {
+            true
+        }
+        fn model(&self) -> &str {
+            "counter"
+        }
+        fn embed(&mut self, _: &str) -> Result<Option<Vec<f64>>, Error> {
+            self.0.send(())?;
+            Ok(Some(vec![3., 4.]))
+        }
+    }
+    let (tx, rx) = mpsc::channel();
+    let db = Database::memory().unwrap();
+    open_session(&db, "a");
+    open_session(&db, "b");
+    let (sender, worker) = semantic::start(
+        db.clone(),
+        Config::default(),
+        move || Ok(Box::new(Count(tx))),
+        false,
+    )
+    .unwrap();
+    let writer = db.clone().with_semantics(sender);
+    for _ in 0..3 {
+        turn(&writer, "a", "n", "one");
+    }
+    turn(&writer, "a", "n", " ");
+    turn(&writer, "a", "n", "one");
+    turn(&writer, "a", "m", "one");
+    turn(&writer, "b", "n", "one");
+    turn(&writer, "b", "n", "two");
+    drop(writer);
+    worker.join().unwrap().unwrap();
+    assert_eq!(rx.iter().count(), 5);
+    assert_eq!(
+        db.semantic_report("a")
+            .unwrap()
+            .join("")
+            .matches("semantic_warning=")
+            .count(),
+        1
+    );
+    assert_eq!(
+        db.markdown_report("a").unwrap(),
+        db.report("a").unwrap().markdown()
+    );
+}

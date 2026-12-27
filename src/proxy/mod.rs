@@ -91,6 +91,7 @@ pub fn router_with_options(
 ) -> Result<Router, Error> {
     settings.validate()?;
     let client = Client::builder()
+        .tcp_nodelay(std::env::var_os("SCRAM_BENCH_UPSTREAM_NAGLE").is_none())
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
@@ -199,10 +200,12 @@ async fn forward(
     body: Bytes,
     start: std::time::Instant,
 ) -> Response {
+    let parse = crate::profile::span("parse");
     let v: Value = match serde_json::from_slice(&body) {
         Ok(x) => x,
         Err(_) => return bad("invalid JSON body"),
     };
+    drop(parse);
     let streaming = match v.get("stream") {
         None => false,
         Some(Value::Bool(b)) => *b,
@@ -356,7 +359,9 @@ async fn forward(
             count,
         )
     } else {
-        (None, (!dialect::contains_media(&v)).then_some(quote.input))
+        let estimate = (!dialect::contains_media(&v)).then_some(quote.input);
+        drop(v);
+        (None, estimate)
     };
     let call = Dispatch {
         pricing,
@@ -393,15 +398,13 @@ async fn dispatch(p: Shared, call: Dispatch) -> Response {
     } = call;
     let db = p.db.clone();
     let settings = p.settings;
-    let sid = session.clone();
-    let admission = tokio::task::spawn_blocking(move || {
-        db.resume(&sid, settings)?;
-        db.admit_measured_http(&sid, &node, quote, prompt, Some(pricing))
-    })
-    .await;
+    let before = start.elapsed().as_micros();
+    let admission = db
+        .dispatch_admission(&session, &node, quote, settings, prompt, pricing)
+        .await;
     let id = match admission {
-        Ok(Ok(Ok(id))) => id,
-        Ok(Ok(Err(blocked))) => {
+        Ok(Ok(id)) => id,
+        Ok(Err(blocked)) => {
             let mut error = json!({
                 "code": "agent_circuit_breaker_tripped",
                 "session": blocked.session,
@@ -442,11 +445,16 @@ async fn dispatch(p: Shared, call: Dispatch) -> Response {
         }
         _ => return internal(),
     };
+    use crate::profile;
+    profile::sample("T1", id, before);
+    profile::mark("T2", id, start);
+    profile::mark("T3", id, start);
     let result = tokio::select! {
         r=p.client.execute(request)=>r,
         _=p.drain.stop.cancelled()=>return shutdown_call(p.db.clone(),session,id).await,
     };
     let db = p.db.clone();
+    profile::mark("T4", id, start);
     let mut response = match result {
         Err(e) if e.is_connect() && !e.is_timeout() => {
             let result = tokio::task::spawn_blocking(move || {
@@ -568,7 +576,12 @@ async fn relay(
     ] {
         copy_header(upstream.headers(), &mut headers, name);
     }
-    let mut body = Vec::new();
+    let mut body = Vec::with_capacity(
+        upstream
+            .content_length()
+            .unwrap_or(0)
+            .min(RESPONSE_LIMIT as u64) as usize,
+    );
     loop {
         let chunk = tokio::select! {
             chunk=upstream.chunk()=>chunk,
@@ -595,6 +608,7 @@ async fn relay(
             }
         }
     }
+    let construction = crate::profile::span("response");
     let usage = dialect::parse(
         dialect,
         &body,
@@ -625,8 +639,9 @@ async fn relay(
             .insert("x-scram-tool-warning", HeaderValue::from_static(warning));
     }
     let duration_us = start.elapsed().as_micros() as u64;
-    let settled = tokio::task::spawn_blocking(move || {
-        db.finish_response(
+    drop(construction);
+    let settled = db
+        .finish_response(
             &session,
             id,
             Some((usage.input, source, Some(duration_us))),
@@ -640,9 +655,8 @@ async fn relay(
                 origins: usage.origins,
             },
         )
-    })
-    .await;
-    if !matches!(settled, Ok(Ok(_))) {
+        .await;
+    if settled.is_err() {
         return internal();
     }
     response

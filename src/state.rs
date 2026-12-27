@@ -510,7 +510,11 @@ impl Session {
             }
         }
     }
+    pub(crate) fn trip(&self) -> Option<&Reason> {
+        self.trip.as_ref()
+    }
     pub fn snapshot(&self) -> Snapshot {
+        let _timer = crate::profile::span("snapshot");
         Snapshot {
             submicro_picos: self.ledger.submicro_picos,
             spent: self.ledger.spent,

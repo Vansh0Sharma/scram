@@ -194,16 +194,24 @@ fn read_events(c: &Connection, id: &str, warnings: &mut Vec<Event>) -> Result<Ve
 
 impl Database {
     pub fn report(&self, id: &str) -> Result<Report, Error> {
+        self.export(id, true)
+    }
+    pub fn markdown_report(&self, id: &str) -> Result<String, Error> {
+        let report = self.export(id, false)?;
+        let _format = crate::profile::span("markdown");
+        Ok(report.markdown())
+    }
+    fn export(&self, id: &str, full: bool) -> Result<Report, Error> {
         let id = id.to_owned();
         let clock = self.1.clone();
         self.run(move |c| {
             let tx = c.transaction()?;
-            snapshot(&tx, id, clock.now())
+            snapshot(&tx, id, clock.now(), full)
         })
     }
 }
 
-fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
+fn snapshot(tx: &Connection, id: String, now: u64, full: bool) -> Result<Report, Error> {
     let (settings, state) = load(tx, &id)?;
     let snap = state.snapshot();
     let mut policy = state.policy_view(settings, now);
@@ -270,16 +278,28 @@ fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
             }
         }
     }
+    let mut simulations = std::collections::BTreeSet::new();
     let mut calls = Vec::new();
     let mut unresolved_calls = Vec::new();
     let mut usage = Tokens::default();
     let mut nodes: BTreeMap<String, Node> = BTreeMap::new();
     let mut timings: BTreeMap<String, NodeStats> = BTreeMap::new();
+    let query = crate::profile::span("query");
     let mut stmt=tx.prepare("SELECT id,admission,status,actual_cost,output_tokens FROM calls WHERE session=?1 ORDER BY id")?;
     let mut rows = stmt.query([&id])?;
-    while let Some(row) = rows.next()? {
+    drop(query);
+    let mut count = 0;
+    loop {
+        count += 1;
+        let sample = *crate::profile::ENABLED && count % 100 == 1;
+        let fetch = sample.then(|| crate::profile::span("row"));
+        let Some(row) = rows.next()? else { break };
+        drop(fetch);
+        let decode = sample.then(|| crate::profile::span("decode"));
         let turn = u64::try_from(row.get::<_, i64>(0)?)?;
-        let call: Call = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        let call: Call = serde_json::from_slice(row.get_ref(1)?.as_bytes()?)?;
+        drop(decode);
+        let _aggregate = sample.then(|| crate::profile::span("aggregate"));
         let status: String = row.get(2)?;
         let open = status == "open";
         let input_tokens = if status == "settled" {
@@ -309,7 +329,7 @@ fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
             unresolved_calls.push(turn);
         }
         let source = source.to_owned();
-        let audit = call.http;
+        let mut audit = call.http;
         let exact = audit.as_ref().and_then(|h| h.cost_picodollars);
         let fraction = (exact.unwrap_or_default() % 1_000_000) as u32;
         let item = CallRow {
@@ -318,7 +338,7 @@ fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
                 .as_ref()
                 .filter(|h| h.billing_components.is_some())
                 .and_then(|h| h.unresolved_reason.clone()),
-            pricing: audit.as_ref().and_then(|h| h.pricing.clone()),
+            pricing: audit.as_mut().and_then(|h| h.pricing.take()),
             billing_components: audit.and_then(|h| h.billing_components),
             turn,
             node: call.node,
@@ -341,7 +361,18 @@ fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
         node.outstanding_microdollars += item.outstanding_microdollars;
         usage.account(&item);
         node.usage.account(&item);
-        calls.push(item);
+        // Markdown needs the trigger, unresolved calls and one example
+        // of each simulated price. JSON still exports every row.
+        if full
+            || item.pricing.as_ref().is_some_and(|p| {
+                p.origin == "simulation"
+                    && simulations.insert((p.requested_model.clone(), p.profile.clone()))
+            })
+            || open
+            || Some(turn) == triggering_turn
+        {
+            calls.push(item);
+        }
     }
     for (name, stats) in timings {
         let node = nodes.get_mut(&name).expect("timed call belongs to a node");
@@ -356,6 +387,7 @@ fn snapshot(tx: &Connection, id: String, now: u64) -> Result<Report, Error> {
         .find(|c| Some(c.turn) == triggering_turn)
         .map(|c| c.node.clone());
     let mut warnings = Vec::new();
+    let _events = crate::profile::span("warning_events");
     let prompt_refusals = read_events(tx, &id, &mut warnings)?;
     Ok(Report {
         schema_version: 1,

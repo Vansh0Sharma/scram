@@ -669,3 +669,18 @@ async fn retry_ids_from_both_streams_are_visible_at_terminal_marker() {
         drop(tx);
     }
 }
+
+#[tokio::test]
+async fn listener_forwards_each_frame_before_the_next_write() {
+    let f = Fixture::prompt_server(&[]).await;
+    for route in [CHAT, MSG] {
+        let (tx, mut response) = open(&f, route).await;
+        for i in 0..3 {
+            let wire = format!(": heartbeat {i}\n\n");
+            send(&tx, wire.clone()).await;
+            assert_eq!(through(&mut response, b"\n\n").await, wire.as_bytes());
+        }
+        drop(response);
+        drop(tx);
+    }
+}

@@ -180,22 +180,25 @@ class Lab:
         path = self.dir / "routes.toml"
         path.write_text(routes(self.up))
         t = clock()
-        self.proxy = subprocess.Popen(
-            [
-                self.a.exe,
-                "serve",
-                "--db",
-                self.db,
-                "--routes",
-                path,
-                "--port",
-                "0",
-                "--budget",
-                self.budget,
-                *self.flags,
-            ],
-            stdout=subprocess.PIPE,
-        )
+        with (self.dir / "profile").open("w") as log:
+            self.proxy = subprocess.Popen(
+                [
+                    self.a.exe,
+                    "serve",
+                    "--db",
+                    self.db,
+                    "--routes",
+                    path,
+                    "--port",
+                    "0",
+                    "--budget",
+                    self.budget,
+                    *self.flags,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=log if getattr(self.a, "options", None) else None,
+                env=dict(os.environ, **getattr(self.a, "options", {})),
+            )
         self.port = port(self.proxy)
         self.startup_ms = (clock() - t) * 1000
         self.sample()

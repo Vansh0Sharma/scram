@@ -87,3 +87,29 @@ Use disposable local storage. Allow several GiB for the long profiles. Filesyste
 `raw.jsonl` retains batches, individual latencies, stream times and status. `checks.jsonl` contains cumulative audit snapshots, so do not sum repeated snapshots. Targeted probes write their own JSON or JSONL files. CSV views cover latency, concurrency, streaming, timing differences, warm-up and resources where available. `summary.json` uses schema 1. The run directory must be new. Keep local results under ignored `target/`.
 
 [Benchmark CI](../.github/workflows/benchmark.yml) runs a bounded quick profile on relevant pull requests. Manual profiles are available once the workflow is on the default branch. Standard runners have read-only repository access. Artifacts expire after seven days. Correctness and report validation gate the job. Performance targets are advisory. No schedules, production modifications, model traffic or paid runners are required.
+
+## Pair an optimization build with the published executable
+
+[Optimization report](reports/OPTIMIZATION.md) · [Manual workflow](../.github/workflows/paired.yml)
+
+Start in a **disposable clean Linux checkout**. The packaging script writes into the current version’s distribution directory. Never run it in a directory holding release evidence. Stage the pinned public archive as above. Prepare the optional model once before the model-dependent profiles. Each profile runs both binaries in sequence on one host alongside the loopback simulator. Use an empty output parent.
+
+```bash
+set -eu
+python3 scripts/package-linux-x86_64.py
+cargo build --locked --release --manifest-path benchmarks/Cargo.toml
+mkdir bundle
+tar xzf target/distribution/v0.1.2/scram-0.1.2-linux-x86_64.tar.gz -C bundle
+export SCRAM_TEST_MODEL="$HOME/.cache/scram/all-MiniLM-L6-v2-c9745ed"
+out=$(mktemp -d)
+for job in latency streaming diagnostics concurrency resources capacity budgets detection storage transport soak; do
+  scripts/paired-benchmarks.sh "$job" bundle/scram-0.1.2-linux-x86_64/scram "$out/pair-$job"
+done
+python3 -B benchmarks/paired.py "$out"
+```
+
+The last command also works on a directory containing the unpacked `pair-*` workflow artifacts, one directory per profile. It writes the JSON and SVG under `benchmarks/reports`. The order is original, candidate, candidate, original. Transport is a separate candidate-only control. Storage additionally runs both CLIs twice on each stationary 100k database and compares SHA-256 of both report formats. Controlled arrivals use 30 s per rate here. The original profiles retain their three-second default.
+
+Only the extra diagnostic passes set `SCRAM_PROFILE=1`. This emits numeric call IDs and timings to stderr, synchronously, so redirect it to a fast private file and keep it off for representative timings. Durations are microseconds, depths are counts, and settlement and semantic milestones are Unix microseconds. T0 is the middleware start used as the origin of T1–T7 and T10–T11. T9 and T12 use the client start. T8 is unavailable. `SCRAM_BENCH_DOWNSTREAM_NAGLE` and `SCRAM_BENCH_UPSTREAM_NAGLE` disable TCP_NODELAY on the named side when set. Leave both unset for ordinary runs.
+
+Capacity sends ten seconds of unique numbered short texts per rate across ten session/node pairs, then tests the original 300-request burst with 10 warm-ups in a fresh process. A separate three-call warning fences the FIFO after two seconds of grace. Fail if the fence never appears. The fence is charged and reconciled separately from the eligible population. The candidate records actual completed IDs through final settlement and after drain. The original binary exposes durable skips only, so post-fence completion is inferred for valid inputs. Per-stage timing summaries include fence work. Queue occupancy reconstructed from offer and dequeue timestamps is approximate. The candidate cache holds only the last successful input digest and unnormalized vector per retained node, and resets with that history. No additional text is retained.

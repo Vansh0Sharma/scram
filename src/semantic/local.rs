@@ -53,8 +53,14 @@ impl Embedder for Local {
     fn model(&self) -> &str {
         MODEL
     }
+    fn deterministic(&self) -> bool {
+        true
+    }
     fn embed(&mut self, text: &str) -> Result<Option<Vec<f64>>, Error> {
+        let token = crate::profile::span("tokenize");
         let encoded = self.tokenizer.encode(text, true)?;
+        drop(token);
+        let _inference = crate::profile::span("inference");
         let n = encoded.len();
         if n > 256 {
             return Ok(None);
@@ -63,8 +69,8 @@ impl Embedder for Local {
         let ids: Vec<i64> = encoded.get_ids().iter().copied().map(i64::from).collect();
         let inputs = tvec![
             Tensor::from_shape(&shape, &ids)?.into(),
-            Tensor::from_shape(&shape, &vec![1i64; n])?.into(),
-            Tensor::from_shape(&shape, &vec![0i64; n])?.into()
+            Tensor::from_shape(&shape, &[1i64; 256][..n])?.into(),
+            Tensor::from_shape(&shape, &[0i64; 256][..n])?.into()
         ];
         let outputs = self.plan.run(inputs)?;
         let hidden = outputs[0].to_array_view::<f32>()?;

@@ -213,7 +213,7 @@ def concurrency(a):
             f"arrival-{rate}",
             [fixture()],
             min(25, a.max_concurrency),
-            rate * 3,
+            rate * getattr(a, "arrival_seconds", 3),
             rate=rate,
         )
 
@@ -338,6 +338,10 @@ def storage(a):
                     "report_ms": cli("report"),
                     "inspect_ms": cli("inspect"),
                 }
+                if n == 100000 and hasattr(a, "executables"):
+                    from probes import reports
+
+                    reports(lab, pattern, n)
                 lab.start()
                 measure.update(
                     restart_ms=lab.startup_ms,

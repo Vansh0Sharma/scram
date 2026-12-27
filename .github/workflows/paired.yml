@@ -1,0 +1,76 @@
+name: Paired Linux benchmarks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          rustc -Vv
+          python3 scripts/package-linux-x86_64.py
+          cargo build --locked --release --manifest-path benchmarks/Cargo.toml
+          mkdir bundle
+          cp target/distribution/v0.1.2/*.tar.gz benchmarks/target/release/scram-bench bundle/
+          cd bundle
+          sha256sum scram* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: benchmark-tools
+          path: bundle
+          retention-days: 2
+  compare:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [soak, storage, concurrency, capacity, resources, latency, streaming, diagnostics, transport, detection, budgets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark-tools
+          path: bundle
+      - name: Verify inputs and exercise extracted candidate
+        run: |
+          test "$(uname -m)" = x86_64
+          lscpu
+          (cd bundle && sha256sum -c SHA256SUMS && tar xzf scram-0.1.2-linux-x86_64.tar.gz)
+          mkdir -p benchmarks/target/release
+          install bundle/scram-bench benchmarks/target/release/
+          dir=target/distribution/v0.1.2-native-51993107824
+          mkdir -p "$dir"
+          (cd "$dir" && curl --retry 3 -fsSLO https://github.com/Vansh0Sharma/scram/releases/download/v0.1.2/scram-0.1.2-linux-x86_64.tar.gz)
+          export SCRAM_TEST_MODEL="$RUNNER_TEMP/model"
+          case "$PROFILE" in
+            latency|resources|capacity|detection)
+              timeout 180 scripts/prepare-semantic-model.sh "$SCRAM_TEST_MODEL" ;;
+            budgets)
+              python3 -m venv "$RUNNER_TEMP/sdk"
+              "$RUNNER_TEMP/sdk/bin/pip" install openai==2.8.1 anthropic==0.75.0 httpx==0.28.1
+              "$RUNNER_TEMP/sdk/bin/python" scripts/check-sdks.py --binary "$PWD/bundle/scram-0.1.2-linux-x86_64/scram" --work-dir "$RUNNER_TEMP/check" ;;
+          esac
+          timeout -k 30s 48m scripts/paired-benchmarks.sh "$PROFILE" bundle/scram-0.1.2-linux-x86_64/scram target/pair
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pair-${{ matrix.profile }}
+          path: |
+            target/pair/*/*.json
+            target/pair/*/*.jsonl
+            target/pair/*/*.csv
+            target/pair/*/*.md
+          retention-days: 7
+          if-no-files-found: error

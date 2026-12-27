@@ -5,6 +5,7 @@ pub mod detector;
 pub mod ledger;
 pub mod policy;
 pub mod pricing;
+pub mod profile;
 pub mod prompt;
 pub mod proxy;
 pub mod report;

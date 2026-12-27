@@ -125,6 +125,8 @@ def main():
     parser.add_argument(
         "profile",
         choices=[
+            "capacity",
+            "transport",
             "quick",
             "soak",
             "latency",
@@ -165,7 +167,14 @@ def main():
         default=10000,
     )
     parser.add_argument("--model", help="already prepared MiniLM directory")
+    parser.add_argument("--arrival-seconds", type=int, choices=[3, 30], default=3)
+    parser.add_argument("--compare-reports", type=Path)
     a = parser.parse_args()
+    if a.compare_reports:
+        a.executables = {
+            "original": binary(None),
+            "candidate": a.compare_reports.resolve(),
+        }
     assert (
         1 <= a.max_concurrency <= 500
         and 0 < a.samples <= 50000
@@ -206,6 +215,14 @@ def main():
             assert sha(Path(a.model) / file) == digest
     if not a.model and a.profile in ("detection", "resources", "latency", "full"):
         append(a.out / "skips.jsonl", {"name": "semantic", "reason": "--model absent"})
+    if a.profile in ("capacity", "transport"):
+        from probes import capacity, transport
+
+        if a.profile == "capacity":
+            assert a.model
+            capacity(a)
+        else:
+            transport(a)
     if a.profile == "soak":
         soak(a, {"5m": 300, "30m": 1800, "2h": 7200, "24h": 86400}[a.duration])
     if a.profile in ("quick", "full", "budgets"):
