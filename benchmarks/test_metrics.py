@@ -95,3 +95,28 @@ class Validation(unittest.TestCase):
                     dispatches=2,
                 )
             )
+
+    def test_paired_audit_rejects_missing_warmup_charge(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from lab import append
+        from paired import audit
+
+        self.observations.update(
+            name="json-example",
+            warmup=[self.row],
+            rows=[dict(self.row, i=1, call=2)],
+            dispatches=2,
+        )
+        self.observations["job"]["warm"] = 1
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            append(root / "raw.jsonl", self.observations)
+            summary = {"results": [{"n": 1}]}
+            append(root / "checks.jsonl", {"name": "json-example", "settled": 1})
+            with self.assertRaises(AssertionError):
+                audit(root, summary)
+            (root / "checks.jsonl").write_text("")
+            append(root / "checks.jsonl", {"name": "json-example", "settled": 2})
+            self.assertEqual(audit(root, summary), 2)
