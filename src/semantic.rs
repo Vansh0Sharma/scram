@@ -69,6 +69,9 @@ impl Default for Config {
 pub trait Embedder: Send {
     fn model(&self) -> &str;
     /// None means the full input exceeds the model context.
+    fn deterministic(&self) -> bool {
+        false
+    }
     fn embed(&mut self, text: &str) -> Result<Option<Vec<f64>>, Error>;
 }
 mod local;
@@ -84,6 +87,7 @@ pub struct Warning {
 }
 #[derive(Default)]
 struct History {
+    cached: Option<([u8; 32], Vec<f64>)>,
     recent: VecDeque<(u64, Vec<f64>)>,
     matches: Vec<(u64, u64)>,
     warned: bool,
@@ -107,6 +111,7 @@ impl Sender {
         previous: Option<u64>,
         text: Text,
     ) -> Result<(), &'static str> {
+        crate::profile::stamp("offer", id);
         self.0
             .try_send(Turn {
                 session: session.into(),
@@ -193,6 +198,7 @@ pub fn start(
                 db.semantic_status(&format!("active {}", model.model()))?;
                 let mut histories = HashMap::<(String, String), History>::new();
                 for t in &rx {
+                    crate::profile::stamp("dequeue", t.id);
                     let key = (t.session.clone(), t.node.clone());
                     if histories.len() >= MAX_NODES && !histories.contains_key(&key) {
                         let oldest = histories
@@ -207,14 +213,32 @@ pub fn start(
                         *h = History::default();
                     }
                     let result = match t.text.visible() {
-                        Ok(text) => match model.embed(text) {
-                            Ok(Some(v)) => Ok(v),
-                            Ok(None) => Err("model token limit"),
-                            Err(e) => {
-                                db.semantic_skip(&t.session, "worker unavailable")?;
-                                return Err(e);
+                        Ok(text) => {
+                            use sha2::{Digest, Sha256};
+                            // Only deterministic backends opt in. Keep one raw vector
+                            // per bounded history so normalization is bit-identical.
+                            let digest = model
+                                .deterministic()
+                                .then(|| <[u8; 32]>::from(Sha256::digest(text)));
+                            if let Some((_, v)) =
+                                h.cached.as_ref().filter(|(hash, _)| Some(*hash) == digest)
+                            {
+                                crate::profile::stamp("hit", t.id);
+                                Ok(v.clone())
+                            } else {
+                                match model.embed(text) {
+                                    Ok(Some(v)) => {
+                                        h.cached = digest.map(|hash| (hash, v.clone()));
+                                        Ok(v)
+                                    }
+                                    Ok(None) => Err("model token limit"),
+                                    Err(e) => {
+                                        db.semantic_skip(&t.session, "worker unavailable")?;
+                                        return Err(e);
+                                    }
+                                }
                             }
-                        },
+                        }
                         Err(reason) => Err(reason),
                     };
                     let v = match result {
@@ -225,7 +249,10 @@ pub fn start(
                             continue;
                         }
                     };
+                    let compare = crate::profile::span("compare");
                     let (scores, warn) = h.compare(t.id, v, config)?;
+                    drop(compare);
+                    crate::profile::stamp("analyzed", t.id);
                     if verbose {
                         println!(
                             "scenario={} call={} scores={}",
@@ -251,6 +278,7 @@ pub fn start(
                             println!("warning {}", serde_json::to_string(&warning)?);
                         }
                         db.semantic_warn(warning)?;
+                        crate::profile::stamp("visible", t.id);
                     }
                 }
                 Ok(())

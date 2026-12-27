@@ -261,8 +261,15 @@ fn run() -> Result<(), Error> {
             )?;
             let listener =
                 tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+            use axum::serve::ListenerExt;
+            let address = listener.local_addr()?.to_string();
+            let nodelay = std::env::var_os("SCRAM_BENCH_DOWNSTREAM_NAGLE").is_none();
+            let listener = listener.tap_io(move |socket| {
+                if let Err(e) = socket.set_nodelay(nodelay) {
+                    eprintln!("setting downstream TCP_NODELAY failed: {e}");
+                }
+            });
             if dashboard {
-                let address = listener.local_addr()?.to_string();
                 let reader = Database::read_only(&path)?;
                 let (sender, receiver) = tokio::sync::oneshot::channel();
                 let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -287,19 +294,27 @@ fn run() -> Result<(), Error> {
                 }
                 return result;
             }
-            println!("listening on http://{}", listener.local_addr()?);
+            println!("listening on http://{address}");
             axum::serve(listener, router).await?;
             Ok(())
         });
     }
     let session = session.ok_or("--session is required")?;
     if command == "report" {
-        let report = Database::read_only(&path)?.report(&session)?;
-        if format_json {
-            println!("{}", serde_json::to_string_pretty(&report)?);
+        let open = scram::profile::span("open");
+        let db = Database::read_only(&path)?;
+        drop(open);
+        let output = if format_json {
+            let report = db.report(&session)?;
+            let _json = scram::profile::span("json");
+            let mut text = serde_json::to_string_pretty(&report)?;
+            text.push('\n');
+            text
         } else {
-            print!("{}", report.markdown());
-        }
+            db.markdown_report(&session)?
+        };
+        let _write = scram::profile::span("write");
+        std::io::Write::write_all(&mut std::io::stdout().lock(), output.as_bytes())?;
         return Ok(());
     }
     if command == "inspect" {
